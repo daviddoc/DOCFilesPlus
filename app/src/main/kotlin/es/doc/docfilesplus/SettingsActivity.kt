@@ -56,6 +56,10 @@ class SettingsActivity : Activity() {
         switch("Carpetas primero", Prefs.foldersFirst) { Prefs.foldersFirst = it }
         switch("Mostrar los ocultos", Prefs.showHidden) { Prefs.showHidden = it }
         number("Tamaño de letra de la lista", Prefs.textSize, (11..24).toList()) { Prefs.textSize = it }
+        row("Aparecer en «Abrir con» para todos los archivos", if (OpenWith.isEverything(this)) "Sí" else "No, solo comprimidos") {
+            OpenWith.setEverything(this, !OpenWith.isEverything(this))
+            draw()
+        }
         row("Olvidar con qué app se abre cada tipo", "${Prefs.editors.size}") {
             Prefs.forgetEditors()
             draw()

@@ -38,7 +38,20 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- «Abrir con» desde el navegador u otra app: explorar un comprimido, extraerlo o copiarlo. Muchos llegan sin su tipo. -->
+            <!-- «Compartir» desde cualquier app: guardar el texto o los archivos donde se elija. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- «Abrir con»: solo una de las dos está activa, según el ajuste (OpenWith). La de los comprimidos incluye el tipo genérico porque muchos llegan sin el suyo. -->
+        <activity-alias
+            android:name=".OpenArchives"
+            android:targetActivity=".MainActivity"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -61,7 +74,22 @@
                 <data android:mimeType="application/x-gtar-compressed" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".OpenEverything"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity-alias>
 
         <activity
             android:name=".ChangesActivity"

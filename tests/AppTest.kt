@@ -48,6 +48,16 @@ fun appTests() {
         check(n("../../datos/x.zip") == "x.zip" && n("a\\b:c?.zip") == "a_b_c_.zip" && n("..") == "archivo" && n("") == "archivo" && n(".oculto.zip") == "oculto.zip")
         check(n("a".repeat(400) + ".zip").let { it.length == 150 && it.endsWith(".zip") })
     }
+    test("compartir: nombre para un texto") {
+        fun n(text: String, subject: String? = null) = Create.titleOf(subject, text)
+        check(n("hola\nmundo") == "hola" && n("\n\n  ## Título: uno/dos  \nx") == "Título uno dos" && n("cuerpo", "Asunto") == "Asunto" && n("cuerpo", " ") == "cuerpo")
+        check(n("https://www.ejemplo.es/a/b?c=1") == "enlace ejemplo.es" && n("mira https://ejemplo.es") == "mira https ejemplo.es")
+        check(n("") == "texto" && n("...") == "texto" && n("***") == "texto")
+        val long = n("Esta es una primera línea bastante larga que no cabe entera en el nombre de un archivo")
+        check(long.length <= 60 && long.endsWith("cabe entera")) { long }
+        check(n("😀".repeat(40)).let { Paths.problem(it) == null && it.length <= 60 && !it.last().isHighSurrogate() })
+        for (t in listOf("a\u0000b", "C:\\x", "..", " . ", "¿qué?")) check(Paths.problem(n(t)) == null) { t }
+    }
     test("ayuda: temas, buscador y capturas") {
         val folder = File("app/src/main/assets/ayuda")
         val help = Help(File(folder, "ayuda.md").readText())

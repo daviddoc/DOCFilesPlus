@@ -120,9 +120,23 @@ class MainActivity : Activity() {
     }
 
     private fun readShortcut(intent: Intent) {
-        intent.data?.takeIf { intent.action == Intent.ACTION_VIEW }?.let { return receive(it, intent.type) }
+        intent.data?.takeIf { intent.action == Intent.ACTION_VIEW }?.let { return receive(listOf(it), intent.type) }
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) return readShared(intent)
         val path = intent.getStringExtra(EXTRA_PATH) ?: return
         shortcut = path to intent.getBooleanExtra(EXTRA_FOLDER, false)
+    }
+
+    /** «Compartir» desde otra app. Si trae archivos, el texto que los acompaña es solo un comentario. */
+    private fun readShared(intent: Intent) {
+        @Suppress("DEPRECATION")
+        val files = (if (intent.action == Intent.ACTION_SEND) listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+        else intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty().filterNotNull()).distinct()
+        if (files.isNotEmpty()) return receive(files, intent.type)
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+            ?: intent.getCharSequenceArrayListExtra(Intent.EXTRA_TEXT)?.joinToString("\n\n") ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+        if (text.isNullOrEmpty()) return show("No ha llegado nada", "La otra app no ha compartido ni un texto ni un archivo.")
+        val title = Create.titleOf(intent.getStringExtra(Intent.EXTRA_SUBJECT) ?: intent.getStringExtra(Intent.EXTRA_TITLE), text)
+        root.post { if (!isDestroyed) askText(title, text) }
     }
 
     override fun onStart() {
@@ -1404,7 +1418,7 @@ class MainActivity : Activity() {
             if (one == null || one.isDir || inside || !Archives.canExtract(one.name)) null else "Extraer aquí" to { Browser.extract(this, one) },
             if (one == null || one.isDir || inside || !Archives.canExtract(one.name)) null else "Extraer en…" to {
                 Browser.clearSelection()
-                chooseFolder(one, unzip = true)
+                chooseFolder(listOf(one), unzip = true)
             },
             if (Browser.found != null || inside) null else (if (items.all(Browser::isPinned)) "Dejar de fijar" else "Fijar arriba") to {
                 Prefs.setPinned(Browser.path, items.map { it.name }, !items.all(Browser::isPinned))
@@ -1424,36 +1438,68 @@ class MainActivity : Activity() {
         )
     }
 
-    /** Otra app nos da un archivo con «Abrir con». */
-    private fun receive(uri: Uri, type: String?) {
+    private var receivedDialog: AlertDialog? = null
+
+    /** Otra app nos da uno o varios archivos. */
+    private fun receive(uris: List<Uri>, type: String?) {
+        // Una pregunta anterior sin contestar ya no vale: lo suyo se va a quitar.
+        receivedDialog?.dismiss()
         Disks.refresh(this)
-        Browser.receive(this, uri, type) { item -> root.post { if (!isDestroyed) askReceived(item) } }
+        Browser.receive(this, uris, type) { items -> root.post { if (!isDestroyed) askReceived(items) } }
     }
 
-    private fun askReceived(item: RemoteItem) {
+    private fun askReceived(items: List<RemoteItem>) {
         closePanel()
         closeSidebar()
-        val known = Paths.place(item.path) != Disks.RECEIVED
-        val zip = Archives.canExtract(item.name)
-        val folder = Disks.folderOf(item.path)
+        val one = items.singleOrNull()
+        val known = items.none { Paths.place(it.path) == Disks.RECEIVED }
+        val zip = one?.takeIf { Archives.canExtract(it.name) }
+        val folder = Disks.folderOf(items[0].path)
         val options = listOfNotNull<Pair<String, () -> Unit>>(
-            if (zip) "Explorar" to { Browser.enter(this, item) } else null,
-            if (zip) "Extraer en «${Disks.label(folder)}»" to { Browser.go(folder); Browser.extract(this, item, to = folder) } else null,
-            if (zip) "Extraer en…" to { chooseFolder(item, unzip = true) } else null,
-            "Copiar a…" to { chooseFolder(item, unzip = false) },
-            if (known) "Ver en su carpeta" to { Browser.go(folder) } else null,
+            if (zip != null) "Explorar" to { Browser.enter(this, zip) } else null,
+            if (zip != null) "Extraer en «${Disks.label(folder)}»" to { Browser.go(folder); Browser.extract(this, zip, to = folder) } else null,
+            if (zip != null) "Extraer en…" to { chooseFolder(items, unzip = true) } else null,
+            "Copiar a…" to { chooseFolder(items, unzip = false) },
+            if (!known) "Guardar en «$DOWNLOADS»" to { saveInDownloads(items) } else null,
+            if (known && one != null) "Ver en su carpeta" to { Browser.go(folder) } else null,
         )
-        AlertDialog.Builder(this)
-            .setTitle("${item.name} (${size(item.size)})")
+        receivedDialog = AlertDialog.Builder(this)
+            .setTitle((one?.name ?: "${items.size} archivos") + " (${size(items.sumOf { maxOf(it.size, 0) })})")
             .setItems(options.map { it.first }.toTypedArray()) { _, which -> options[which].second(); render() }
             .setNegativeButton("Cancelar", null)
             .show()
     }
 
-    /** Las carpetas a un toque o, para cualquier otra, el icono de pegar. */
-    private fun chooseFolder(item: RemoteItem, unzip: Boolean) {
+    private fun askText(title: String, text: String) {
         closePanel()
-        togglePanel(Panel.Kind.PLACES, Browser.hold(item, unzip))
+        closeSidebar()
+        val sample = Ui.text(this, text.trim().take(400), 14f, Ui.DIM).apply {
+            setPadding(dp(4), dp(8), dp(4), 0)
+            maxLines = 4
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        fun problem(name: String) = Paths.problem(name) ?: if (Office.isOffice(name) || Paths.extension(name) == "pdf") "Un texto se guarda como .txt, .md, .html…" else null
+        fun make(name: String) = listOf(Received.text(this, if (Paths.extension(name).isEmpty()) "$name.txt" else name, text))
+        askName("Guardar el texto", "$title.txt", title.length, "Guardar en…", ::problem, sample, other = "En «$DOWNLOADS»" to { name -> problem(name) ?: run { saveInDownloads(make(name)); null } }) { name ->
+            hideKeyboard()
+            chooseFolder(make(name), unzip = false)
+        }
+    }
+
+    private fun saveInDownloads(items: List<RemoteItem>) {
+        val folder = "${Disks.LOCAL}:$DOWNLOADS"
+        Browser.go(folder)
+        if (isReady(folder)) return Browser.paste(this, folder, items.map { Browser.Clip(it, false) })
+        // La pantalla ya está pidiendo el permiso; mientras, espera en el icono.
+        Browser.hold(items, unzip = false)
+        Browser.snack = Browser.Snack("Da el permiso y mantén pulsado el icono de pegar", null)
+        render()
+    }
+
+    /** Las carpetas a un toque o, para cualquier otra, el icono de pegar. */
+    private fun chooseFolder(items: List<RemoteItem>, unzip: Boolean) {
+        closePanel()
+        togglePanel(Panel.Kind.PLACES, Browser.hold(items, unzip))
     }
 
     private fun selectionMenu(anchor: View) {
@@ -2028,6 +2074,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val DOWNLOADS = "Download"
         private const val DONE_MS = 5_000L
 
         /** Hasta cuándo se ha contado ya lo subido. Dura lo que el proceso, no la pantalla. */

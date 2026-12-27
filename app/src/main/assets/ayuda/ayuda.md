@@ -61,6 +61,18 @@ Mientras se copia, el icono de la cabecera es un cuadrado que se llena con el po
 ## Si ya hay algo con ese nombre
 Nunca se sobrescribe sin preguntar. Al mover, el original solo se quita cuando la copia está comprobada.
 
+## Guardar algo desde otra app
+En la otra app, toca **Compartir** y elige DOCFiles+. Vale para textos y para archivos de cualquier tipo, uno o varios.
+
+- **Un texto:** pon el nombre y elige dónde guardarlo. Termina en `.txt`; cámbialo por `.md` si lo prefieres.
+- **Archivos:** «Copiar a…» para elegir la carpeta, o «Guardar en «Download»».
+
+Si la carpeta no está en la lista, ve a ella y mantén pulsado el icono de pegar.
+
+@captura compartir: Guardar un texto compartido
+
+Para copiar también desde **Abrir con**, por ejemplo un libro recién descargado, activa Ajustes → «Aparecer en «Abrir con» para todos los archivos».
+
 ## Deshacer
 Justo después sale «Deshacer» abajo. Más tarde está en **⋮** → «Deshacer: …», para lo último que copiaste, moviste, renombraste o creaste.
 
@@ -241,6 +253,11 @@ En el móvil, mantener pulsado **Borrar** elimina sin pasar por la papelera. Sie
 1. Dentro de la carpeta, **⋮** → «Añadir a favoritos».
 2. Si es la que más usas, **⋮** → «Abrir la app siempre aquí».
 3. Para entrar sin abrir antes la app: desde fuera, selecciónala y elige **⋮** → «Añadir a la pantalla de inicio».
+
+## Guardar un artículo o una nota en OneDrive
+1. Selecciona el texto en la otra app y toca **Compartir** → DOCFiles+.
+2. Revisa el nombre y toca «Guardar en…».
+3. Elige la carpeta de OneDrive. Si no sale, ve a ella y mantén pulsado el icono de pegar.
 
 # Pulsaciones largas
 ## Todas las pulsaciones largas

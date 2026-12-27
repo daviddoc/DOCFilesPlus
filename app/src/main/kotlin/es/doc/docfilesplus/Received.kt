@@ -6,13 +6,14 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.system.Os
+import android.webkit.MimeTypeMap
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 
-/** Lo que otra app da a abrir: una dirección que puede ser un archivo del dispositivo o algo que solo ella puede leer. */
+/** Lo que otra app da a abrir o comparte: una dirección que puede ser un archivo del dispositivo o algo que solo ella puede leer. */
 object Received {
     fun take(context: Context, uri: Uri, type: String?, watch: Watch): RemoteItem {
         if (uri.scheme != ContentResolver.SCHEME_CONTENT && uri.scheme != ContentResolver.SCHEME_FILE) throw IOException("No se puede abrir esa dirección")
@@ -28,10 +29,7 @@ object Received {
             val link = runCatching { Os.readlink("/proc/self/fd/${source.fd}") }.getOrDefault("")
             if (uri.scheme == ContentResolver.SCHEME_FILE || uri.authority == WorkProvider.AUTHORITY || "/${context.packageName}/" in link) throw IOException("No se puede abrir esa dirección")
             val name = name(context, uri, type)
-            val root = File(context.cacheDir, Disks.RECEIVED)
-            Disks.received = LocalDisk(Disks.RECEIVED, "Recibido", root)
-            val id = UUID.randomUUID().toString().take(8)
-            val folder = File(root, id).apply { mkdirs() }
+            val folder = folder(context)
             val size = source.statSize
             if (size > context.cacheDir.usableSpace - SPARE) throw IOException("No queda espacio en el móvil")
             val target = File(folder, name)
@@ -52,8 +50,27 @@ object Received {
                 folder.deleteRecursively()
                 throw e
             }
-            return RemoteItem(name, "${Disks.RECEIVED}:$id/$name", false, target.length(), Instant.now().toString())
+            return RemoteItem(name, "${Disks.RECEIVED}:${folder.name}/$name", false, target.length(), Instant.now().toString())
         }
+    }
+
+    /** Cada cosa recibida va en una carpeta propia: dos pueden llamarse igual. */
+    private fun folder(context: Context): File {
+        val root = File(context.cacheDir, Disks.RECEIVED)
+        Disks.received = LocalDisk(Disks.RECEIVED, "Recibido", root)
+        return File(root, UUID.randomUUID().toString().take(8)).apply { mkdirs() }
+    }
+
+    /** Un texto compartido, ya como archivo, para llevarlo a cualquier sitio como los demás. */
+    fun text(context: Context, name: String, text: String): RemoteItem {
+        val folder = folder(context)
+        val file = File(folder, name).apply { writeText(text) }
+        return RemoteItem(name, "${Disks.RECEIVED}:${folder.name}/$name", false, file.length(), Instant.now().toString())
+    }
+
+    /** Quita las copias que ya no usa nadie. */
+    fun forget(context: Context, used: Set<String>) {
+        File(context.cacheDir, Disks.RECEIVED).listFiles()?.filter { it.name !in used }?.forEach { it.deleteRecursively() }
     }
 
     /** Si lo entregado es un archivo a la vista en el dispositivo, ese mismo: así se sabe en qué carpeta está y no se copia. */
@@ -74,7 +91,11 @@ object Received {
         val said = runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
         }.getOrNull() ?: uri.lastPathSegment
-        return Archives.nameFor(said.orEmpty(), type)
+        val name = Archives.nameFor(said.orEmpty(), type)
+        if (Paths.extension(name).isNotEmpty()) return name
+        // Muchas apps no dicen la terminación, pero sí de qué tipo es.
+        val exact = runCatching { context.contentResolver.getType(uri) }.getOrNull() ?: type
+        return MimeTypeMap.getSingleton().getExtensionFromMimeType(exact)?.let { "$name.$it" } ?: name
     }
 
     private const val SPARE = 50L * 1024 * 1024

@@ -19,6 +19,7 @@ Gestor de archivos para Android con SMB, FTP y OneDrive. Su requisito principal 
 - Crea al escribir el nombre: `acta.docx`, `carpeta/` o `uno/dos/tres.md`, con las carpetas que falten. Word, Excel, PowerPoint, HTML y JSON salen listos para abrirse.
 - Copia, mueve, cambia el nombre y borra. Nunca sobrescribe: si hay algo con el mismo nombre, pregunta.
 - Abre los comprimidos que descargas con el navegador: explorarlos, extraerlos donde elijas o copiarlos.
+- Guarda lo que compartes desde otras apps: textos y archivos de cualquier tipo, donde elijas.
 - Edita con cualquier app, también Word, Excel y PowerPoint actuales, y pregunta si usarla solo una vez o siempre.
 - Vista previa sin salir de la app: fotos, PDF, Word, Excel, PowerPoint, Markdown, texto, código, audio y vídeo.
 - Entra en los ZIP, 7Z, RAR, TAR y TAR.GZ como si fueran carpetas, para ver lo que hay o sacar solo una parte.

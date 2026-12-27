@@ -4,6 +4,11 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ## [Sin publicar]
 
+### Nuevas funcionalidades
+
+- **Guardar lo que compartes desde otras apps.** En el menú Compartir, elige DOCFiles+ para guardar un texto como archivo, o uno o varios archivos de cualquier tipo, en la carpeta que quieras: del móvil, de la nube o de un servidor.
+- **Aparecer en «Abrir con» para todos los archivos**, en Ajustes. Sirve para copiar, por ejemplo, un libro recién descargado en lugar de abrirlo. Al principio sale solo con los comprimidos.
+
 ## [1.3.0] - 2026-12-27
 
 ### Nuevas funcionalidades

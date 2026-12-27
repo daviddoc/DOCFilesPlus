@@ -22,6 +22,16 @@ object Create {
     private fun isFolder(text: String) = text.trim().replace('\\', '/').endsWith("/")
     private fun parts(text: String) = text.trim().replace('\\', '/').removeSuffix("/").split('/').map { it.trim() }
 
+    /** Nombre para un texto compartido: el título que da la app o su primera línea. Sin terminación. */
+    fun titleOf(subject: String?, text: String): String {
+        val line = subject?.takeIf { it.isNotBlank() } ?: text.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+        val site = Regex("^https?://(?:www\\.)?([^/\\s?#:]+)\\S*$").matchEntire(line.trim())?.groupValues?.get(1)
+        val clean = (if (site != null) "enlace $site" else line).replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").trim().trimStart('#', '-', '*', '>', '.', ' ').replace(Regex("\\s+"), " ")
+        val short = if (clean.length <= 60) clean else clean.take(60).let { if (' ' in it.drop(30)) it.substringBeforeLast(' ') else it }
+        // Media letra de un emoji cortado no es un nombre válido.
+        return short.dropLastWhile { it.isHighSurrogate() || it == '.' || it == ' ' || it == ',' }.ifEmpty { "texto" }
+    }
+
     /** Motivo por el que no se puede crear, o null. */
     fun problem(text: String): String? {
         if (text.isBlank()) return "Escribe un nombre"

@@ -421,18 +421,34 @@ object Browser {
     }
 
     /** Lleva algo que no está seleccionado al icono de pegar, para elegir dónde copiarlo o extraerlo. */
-    fun hold(item: RemoteItem, unzip: Boolean): List<Clip> {
-        clips.removeAll { it.item.path == item.path }
-        val made = listOf(Clip(item, false, unzip))
+    fun hold(items: List<RemoteItem>, unzip: Boolean): List<Clip> {
+        clips.removeAll { clip -> items.any { it.path == clip.item.path } }
+        val made = items.map { Clip(it, false, unzip) }
         clips += made
         changed()
         return made
     }
 
-    /** Lo que da otra app con «Abrir con». Si está en el dispositivo se usa tal cual; si no, se hace una copia. */
-    fun receive(context: Context, uri: android.net.Uri, type: String?, ready: (RemoteItem) -> Unit) {
+    /** Lo que da otra app. Si está en el dispositivo se usa tal cual; si no, se hace una copia. */
+    fun receive(context: Context, uris: List<android.net.Uri>, type: String?, ready: (List<RemoteItem>) -> Unit) {
         val app = context.applicationContext
-        watched("Recibiendo el archivo", context, { watch -> Received.take(app, uri, type, watch) }, ready)
+        // Lo que se está extrayendo no dice de dónde sale: entonces no se quita nada.
+        val busy = moving.any { it.kind == Kind.UNZIP }
+        val used = (clips.map { it.item.path } + moving.mapNotNull { it.clip?.item?.path } + Disks.archives.values.map { it.origin.path })
+            .filter { Paths.place(it) == Disks.RECEIVED }.map { Paths.raw(it).substringBefore('/') }.toSet()
+        watched(if (uris.size == 1) "Recibiendo el archivo" else "Recibiendo ${uris.size} archivos", context, { watch ->
+            if (!busy) Received.forget(app, used)
+            val problems = ArrayList<String>()
+            val items = uris.mapNotNull { uri ->
+                watch.check()
+                runCatching { Received.take(app, uri, type, watch) }.onFailure { if (it is Cancelled || uris.size == 1) throw it else problems += Session.explain(it) }.getOrNull()
+            }
+            if (items.isEmpty()) throw EngineException(problems.firstOrNull() ?: "La otra app no ha entregado nada")
+            items to problems
+        }) { (items, problems) ->
+            if (problems.isNotEmpty()) alert = "No han llegado todos" to "Faltan ${problems.size} de ${uris.size}.\n\n${problems.distinct().joinToString("\n")}"
+            ready(items)
+        }
     }
 
     fun dropClips(which: List<Clip>) {
