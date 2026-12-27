@@ -77,6 +77,13 @@ def tap(label, long=False, **k):
     time.sleep(0.8)
 
 
+def down():
+    """Baja del todo una pantalla más larga que el móvil."""
+    for _ in range(3):
+        sh("input swipe 500 1500 500 400 300")
+    time.sleep(1)
+
+
 def write(text):
     sh(f"input text '{text}'")
     time.sleep(0.4)
@@ -467,6 +474,7 @@ def _():
     pruebas()
     tap("Más opciones")
     tap("Ajustes")
+    down()
     tap("Ayuda")
     ok("enseña los temas", find("Primeros pasos") and find("Pulsaciones largas"))
     shot("ayuda-temas")
@@ -1314,6 +1322,9 @@ def _():
     shot("menu-con-servidor")
     tap("MiSMB", last=True)
     ok("copia una carpeta al servidor", until(lambda: host("/srv/smb/carpeta/dentro/cinco.md") == "contenido cinco\n" and host("/srv/smb/carpeta/cuatro.md") == "contenido cuatro\n", 40), str(os.listdir("/srv/smb")))
+    # Los archivos ya están, pero la app aún los comprueba: cerrarla ahora sería cortar la copia.
+    until(lambda: not find("Trabajos en marcha", wait=1), 40)
+    time.sleep(3)
 
 
 @step("progreso")
@@ -1542,6 +1553,7 @@ def _():
             tap("Móvil", last=True)
         tap("Más opciones")
         tap("Ajustes")
+        down()
         tap("Actualizaciones")
         if find("Buscar actualizaciones", wait=3):
             tap("Buscar actualizaciones")
