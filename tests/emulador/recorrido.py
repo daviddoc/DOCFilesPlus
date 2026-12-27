@@ -524,7 +524,7 @@ def _():
     shot("abriendo")
     texts = [x["text"] for x in nodes()]
     ok("pregunta con qué app y cuántas veces", all(any(w in t for t in texts) for w in ["Editor de prueba", "HTML Viewer", "Solo una vez", "Siempre"]), str(texts))
-    tap("Word de prueba: Editor de prueba")
+    tap("Editor de prueba")
     tap("Solo una vez")
     ok("otra app abre el archivo", find("Editor: texto de prueba", part=True), sh("dumpsys activity activities | grep -m1 ResumedActivity"))
     pruebas()
@@ -541,7 +541,7 @@ def _():
     tap("nota.txt", long=True)
     tap("Más opciones")
     tap("Abrir con…")
-    ok("se puede cambiar", find("Solo una vez") and find("Word de prueba: Editor de prueba"))
+    ok("se puede cambiar", find("Solo una vez") and find("Editor de prueba"))
 
 
 @step("recibir")
@@ -576,7 +576,7 @@ def _():
     tap("destino")
     send()
     tap("Extraer en…")
-    ok("ofrece carpetas", find("Toca una carpeta para extraer ahí", part=True) and find("Favoritos"))
+    ok("ofrece carpetas", find("Toca una carpeta para extraer ahí", part=True) and find("¿En otra?", part=True))
     shot("extraer-en")
     tap("destino", last=True)
     ok("se extrae en la elegida", until(lambda: exists("destino/material/dos.txt")), sh(f"ls {BASE}/destino"))
@@ -1598,7 +1598,7 @@ def _():
     tap("Seleccionar Ideas.txt")
     tap("Más opciones")
     tap("Abrir con…")
-    tap("HTML Viewer")
+    tap("Visor de HTML")
     time.sleep(1)
     take("abrir-con", (.2, .8))
     sh("input keyevent 4")
