@@ -131,7 +131,8 @@ fun main() {
     }
     test("Office: la copia prestada se recoge entera y se sube") { d ->
         fun doc(text: String) = java.io.ByteArrayOutputStream().also { o -> java.util.zip.ZipOutputStream(o).use { z ->
-            z.putNextEntry(java.util.zip.ZipEntry("word/document.xml")); z.write(text.toByteArray()); z.closeEntry() } }.toByteArray()
+            // Con hora fija: si no, dos documentos iguales salen distintos al cambiar de segundo.
+            z.putNextEntry(java.util.zip.ZipEntry("word/document.xml").apply { time = 1_600_000_000_000 }); z.write(text.toByteArray()); z.closeEntry() } }.toByteArray()
         val p = "DOCFiles-pruebas/acta.docx"
         val r = FakeRemote().apply { files[p] = doc("uno") }
         val out = File(d, "publico"); val s = WorkStore(File(d, "w"))
@@ -146,6 +147,9 @@ fun main() {
         // Office también puede guardar en otro archivo y cambiarle el nombre.
         File(f.parentFile, "tmp").let { it.writeBytes(doc("tres")); it.renameTo(f) }
         check(y.syncAll() == 0 && r.files[p]!!.contentEquals(doc("tres")))
+        // Dos guardados seguidos con la misma fecha y el mismo tamaño.
+        val moment = f.lastModified(); f.writeBytes(doc("seis")); f.setLastModified(moment)
+        check(doc("seis").size == doc("tres").size && y.syncAll() == 0 && r.files[p]!!.contentEquals(doc("seis")))
         // Si lo cambia otro equipo, se conservan los dos.
         r.files[p] = doc("del pc"); f.writeBytes(doc("cuatro")); y.syncAll()
         check(r.files[p]!!.contentEquals(doc("del pc")) && r.files.values.any { it.contentEquals(doc("cuatro")) })

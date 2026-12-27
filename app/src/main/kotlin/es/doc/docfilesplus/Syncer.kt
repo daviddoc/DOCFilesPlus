@@ -141,8 +141,16 @@ class Syncer(
         val there = lentFile(item) ?: return true
         val note = store.returnedMark(item.id)
         val seen = mark(there)
-        if (note.isFile && note.readText() == seen) return true
         val age = System.currentTimeMillis() - there.lastModified()
+        if (note.isFile && note.readText() == seen) {
+            if (note.lastModified() - there.lastModified() > RACY) return true
+            // Se anotó recién escrito: otro guardado en ese instante tendría la misma fecha y quizá el mismo tamaño.
+            // Se mira el contenido hasta poder anotarlo con tiempo de sobra.
+            if (sha256(there) == sha256(store.content(item.id))) {
+                if (age > RACY) note.writeText(seen)
+                return true
+            }
+        }
         if (age in 0 until settleMs) return false
         val temp = store.returned(item.id)
         there.inputStream().use { input ->
@@ -441,6 +449,7 @@ class Syncer(
 
     companion object {
         private const val WAIT_WHOLE = 60_000L
+        private const val RACY = 2_000L
 
         fun sha256(file: File): String {
             val digest = MessageDigest.getInstance("SHA-256")
