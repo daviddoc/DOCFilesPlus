@@ -30,7 +30,7 @@ fun appTests() {
         fun item(state: SyncState, error: String = "", id: String = "a") = WorkItem(id, "x", "Docs/$id.md", "", 0, "", state, error)
         val w = Status.Look.WAITING; val f = Status.Look.FAILED
         check(Status.of(item(SyncState.PENDING), false).text == "Esperando la red" && Status.of(item(SyncState.PENDING), true).look == w)
-        for (e in listOf("dial tcp 10.0.0.2:445: i/o timeout", "lookup nas: no such host", "connect: connection refused", "write: broken pipe", "unexpected EOF")) check(Status.of(item(SyncState.ERROR, e), true).look == w) { e }
+        for (e in listOf("No se llega a «NAS» (10.0.0.2). Comprueba que está encendido y que estás en su red.", "dial tcp 10.0.0.2:445: i/o timeout", "lookup nas: no such host", "connect: connection refused", "write: broken pipe", "unexpected EOF")) check(Status.of(item(SyncState.ERROR, e), true).look == w) { e }
         for (e in listOf("LOGON_FAILURE", "invalid_grant", "OneDrive no está conectado", "El editor ha dejado el archivo vacío. Ábrelo", "algo raro")) check(Status.of(item(SyncState.ERROR, e), true).look == f) { e }
         check(Status.of(item(SyncState.ERROR, "algo raro"), false).look == w)
         val c = item(SyncState.CONFLICT, id = "c")

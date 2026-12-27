@@ -421,8 +421,9 @@ def _():
 def _():
     home()
     tap("Barra lateral")
+    star = find("Download")
     tap("Download", long=True)
-    star, option = find("Download"), find("Quitar de favoritos")
+    option = find("Quitar de favoritos")
     ok("el menú sale junto al favorito", star and option and abs(at(star)[1] - at(option)[1]) < 500, str((star, option)))
     shot("menu-favorito")
     tap("Abrir en pestaña nueva")
@@ -1299,6 +1300,7 @@ def _():
     shot("permiso")
     tap("Allow from this source", part=True)
     sh("input keyevent 4")
+    time.sleep(1)
     ok("al volver lo explica", find("vuelve a pulsar", part=True), front())
     shot("vuelve-a-pulsar")
 
@@ -1381,6 +1383,18 @@ def _():
     if "capturas" not in SOLO:
         return
     HOME = "/sdcard/Documents/Trabajo"
+    sh("settings put global device_name 'Tableta de Ana'")
+    import zipfile
+    with zipfile.ZipFile("tests/muestras/acta.docx") as a, zipfile.ZipFile("/tmp/acta-ayuda.docx", "w") as b:
+        for n in a.namelist():
+            data = a.read(n)
+            if n == "word/document.xml":
+                text = re.sub(r"<w:drawing>.*?</w:drawing>", "", data.decode(), flags=re.S)
+                for old, new in [("Acta &lt;uno&gt;", "Acta de la reunión"), ("Texto ", "Se aprueba el "), ("negrita", "calendario"), ("cursiva", "el horario"), ("punto a", "Excursión en mayo"),
+                                 ("punto b", "Huerto escolar"), ("paso x", "Pedir presupuesto"), ("paso y", "Avisar a las familias"), ("A1", "Lunes"), ("B2", "10:00")]:
+                    text = text.replace(old, new)
+                data = text.encode()
+            b.writestr(n, data)
     sh(f"cmd locale set-app-locales {APP} --locales es-ES")
     sh("settings put global sysui_demo_allowed 1")
     for c in ["enter", "clock -e hhmm 1000", "battery -e level 100 -e plugged false", "network -e wifi show -e level 4 -e mobile hide", "notifications -e visible false"]:
@@ -1407,7 +1421,7 @@ def _():
         sh(f"touch -d '{(time.strftime('%Y-%m-%d', time.localtime(time.time() - days * 86400)))} 09:30' '{path}'")
 
     sh(f"rm -rf {HOME} /sdcard/Download/DOCFiles-pruebas; mkdir -p {HOME}")
-    put(f"{HOME}/Acta reunión.docx", 0, source="tests/muestras/acta.docx")
+    put(f"{HOME}/Acta reunión.docx", 0, source="/tmp/acta-ayuda.docx")
     put(f"{HOME}/Horario.xlsx", 0, source="tests/muestras/horas.xlsx")
     put(f"{HOME}/Presentación.pptx", 1, source="tests/muestras/charla.pptx")
     for name, days, size in [("Presupuesto 2026.pdf", 1, 184000), ("Notas del curso.md", 3, 5200), ("Lista de clase.csv", 9, 2100), ("Vídeo resumen.mp4", 12, 48000000),
@@ -1432,7 +1446,7 @@ def _():
     take("carpeta")
     tap("Barra lateral")
     take("barra-lateral")
-    tap("Trabajo", long=True)
+    tap("Trabajo", long=True, last=True)
     take("favorito", (0, .75))
     home()
     # Otras carpetas visitadas, para que haya destinos.
@@ -1463,15 +1477,18 @@ def _():
     folder("Fotos excursión")
     tap("Seleccionar todo")
     tap("Cambiar el nombre")
-    tap("Nombre")
-    tap("Fecha de hoy") if find("Fecha de hoy", wait=2) else None
+    tap("Buscar")
+    tap("Buscar", last=True)
+    write("IMG_")
+    tap("Cambiar por")
+    write("Excursion%s")
     sh("input keyevent 4") if "mInputShown=true" in sh("dumpsys input_method | grep mInputShown") else None
     time.sleep(1)
     take("renombrar")
     folder()
     tap("Seleccionar Acta reunión.docx")
     tap("Vista previa")
-    find("Acta <uno>", part=True)
+    find("Acta de la", part=True)
     time.sleep(1)
     take("vista-previa", (0, .7))
     folder()
@@ -1505,29 +1522,32 @@ def _():
     time.sleep(1)
     take("conexion")
     tap("Conectar")
-    find("Evaluación.txt", wait=40)
-    tap("Evaluación.txt")
-    time.sleep(3)
-    print([x["text"] for x in nodes()])
-    if find("Solo una vez", wait=2) or find("Just once", wait=1):
-        tap("Just once", part=True)
-    sh("input keyevent 4")
-    time.sleep(3)
-    hostwrite("/srv/smb/Evaluación.txt", "cambiado en el ordenador")
-    edit("Evaluaci", "cambiado en el movil")
-    sh(f"am start -n {APP}/.MainActivity")
-    find("Hay dos versiones", wait=60)
-    server("NAS de casa")
-    tap("Programación.txt", wait=30)
+    tap("Programación.txt", wait=40)
     time.sleep(4)
     sh("input keyevent 4")
+    time.sleep(1)
     subprocess.run("sudo systemctl stop smbd", shell=True)
     edit("Programaci", "sin red")
     sh(f"am start -n {APP}/.MainActivity")
     find("El servidor no responde", part=True, wait=60)
     time.sleep(1)
     take("esperando")
-    tap("Hay dos versiones")
+    subprocess.run("sudo systemctl start smbd", shell=True)
+    time.sleep(6)
+    server("NAS de casa")
+    tap("Evaluación.txt", wait=30)
+    time.sleep(4)
+    sh("input keyevent 4")
+    time.sleep(1)
+    hostwrite("/srv/smb/Evaluación.txt", "cambiado en el ordenador")
+    edit("Evaluaci", "cambiado en el movil")
+    sh(f"am start -n {APP}/.MainActivity")
+    find("Hay dos versiones", wait=60)
+    subprocess.run("sudo systemctl stop smbd", shell=True)
+    edit("Programaci", "otra vez sin red")
+    sh(f"am start -n {APP}/.MainActivity")
+    tap("Hay dos versiones", wait=30)
+    find("El servidor no responde", part=True, wait=60)
     time.sleep(1)
     take("cambios")
     tap("Ver las dos")

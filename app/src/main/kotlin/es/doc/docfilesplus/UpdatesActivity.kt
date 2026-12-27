@@ -78,6 +78,8 @@ class UpdatesActivity : Activity() {
             // El avance, la espera a las copias y el aviso de lo no subido están sobre la lista de archivos.
             else -> {
                 if (Update.state == Update.State.READY) Update.again() else Update.download(this)
+                // Falta el permiso: Android ya está enseñando su pantalla y al volver hay que pulsar otra vez.
+                if (Update.state == Update.State.FOUND) return
                 startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
                 finish()
             }

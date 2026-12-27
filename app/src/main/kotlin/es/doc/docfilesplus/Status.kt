@@ -12,7 +12,7 @@ object Status {
 
     // Fallos de la red o del servidor que se arreglan solos: se reintentan sin que nadie haga nada.
     private val passing = listOf(
-        "no such host", "timeout", "timed out", "deadline exceeded", "connection refused", "connection reset", "unreachable",
+        "no se llega a",         "no such host", "timeout", "timed out", "deadline exceeded", "connection refused", "connection reset", "unreachable",
         "no route to host", "broken pipe", "eof", "dial tcp", "unable to resolve", "network", "use of closed",
         "ratelimitexceeded", "quota exceeded", "rate_limit", "too many requests", "toomanyrequests", "service unavailable", "servicenotavailable",
     )
