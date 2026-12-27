@@ -4,6 +4,8 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ## [Sin publicar]
 
+## [1.3.0] - 2026-12-27
+
 ### Nuevas funcionalidades
 
 - **Actualizaciones desde la app.** Avisa cuando hay una versión nueva, enseña sus novedades y, si lo pides, la descarga, la comprueba y abre el instalador. Está en Ajustes → Actualizaciones.
