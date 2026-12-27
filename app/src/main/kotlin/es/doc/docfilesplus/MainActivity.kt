@@ -1151,7 +1151,7 @@ class MainActivity : Screen(bare = true) {
             cell.kind.contentDescription = null
             mark.contentDescription = "${if (on) "Quitar de la selección" else "Seleccionar"} ${item.name}"
             mark.setImageResource(if (on) R.drawable.ic_check else 0)
-            ((mark.background as android.graphics.drawable.InsetDrawable).drawable as android.graphics.drawable.GradientDrawable).setColor(if (on) Ui.ACCENT else 0x66000000)
+            ((mark.background as android.graphics.drawable.InsetDrawable).drawable as android.graphics.drawable.GradientDrawable).setColor(if (on) Ui.ACCENT else if (Ui.palette.light) 0xB3FFFFFF.toInt() else 0x66000000)
             val picture = cell.picture!!
             val image = Thumbs.get(this@MainActivity, item, dp(mode.cell), { cell.item == item }) {
                 picture.setImageBitmap(it)
@@ -1201,7 +1201,7 @@ class MainActivity : Screen(bare = true) {
                 val dot = android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.OVAL
                     setColor(Color.WHITE)
-                    setStroke(dp(1), 0xB0FFFFFF.toInt())
+                    setStroke(dp(1), if (Ui.palette.light) Ui.palette.border else 0xB0FFFFFF.toInt())
                 }
                 background = android.graphics.drawable.InsetDrawable(dot, dp(8))
                 setPadding(dp(11), dp(11), dp(11), dp(11))
