@@ -9,6 +9,9 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 - **Actualizaciones desde la app.** Avisa cuando hay una versión nueva, enseña sus novedades y, si lo pides, la descarga, la comprueba y abre el instalador. Está en Ajustes → Actualizaciones.
 - **Las subidas se ven siempre.** Una nube en la cabecera dice si algo se está subiendo, espera la red o necesita tu atención, y confirma cuando ha terminado. Cada archivo dice el motivo.
 - **Ayuda con capturas** en Ajustes → Ayuda, con buscador, tareas paso a paso y todas las pulsaciones largas.
+- **Abrir comprimidos desde el navegador u otra app.** En «Abrir con», DOCFiles+ deja explorarlos, extraerlos en la carpeta que elijas o copiarlos.
+- **Solo una vez o Siempre** al elegir con qué app se abre un archivo.
+- **Extraer en…** otra carpeta, desde el menú ⋮ de un comprimido.
 - **Borrar para siempre** con una pulsación larga en Borrar, en el móvil. Siempre pregunta antes.
 
 ### Mejoras
@@ -22,6 +25,7 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ### Correcciones de errores
 
+- En algunos móviles preguntaba siempre con qué app abrir cada archivo, porque Android no decía cuál se había elegido.
 - El menú de un favorito salía arriba del todo en lugar de junto a él.
 
 ## [1.2.12] - 2026-12-26

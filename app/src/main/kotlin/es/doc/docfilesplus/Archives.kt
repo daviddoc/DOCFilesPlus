@@ -36,6 +36,21 @@ object Archives {
     fun baseName(name: String) =
         tars.filter { name.length > it.length && name.endsWith(it, true) }.maxByOrNull { it.length }?.let { name.dropLast(it.length) } ?: name.substringBeforeLast('.')
 
+    /** Un nombre que otra app no pueda usar para salirse de su carpeta, con la terminación de su tipo si no la trae. */
+    fun nameFor(said: String, type: String?): String {
+        val name = said.substringAfterLast('/').replace(Regex("[\\\\:*?\"<>|\\p{Cntrl}]"), "_").trim().trimStart('.').takeLast(150).ifEmpty { "archivo" }
+        if (canExtract(name)) return name
+        val ending = when (type?.lowercase()?.substringBefore(';')) {
+            "application/zip", "application/x-zip", "application/x-zip-compressed" -> "zip"
+            "application/x-7z-compressed" -> "7z"
+            "application/vnd.rar", "application/rar", "application/x-rar", "application/x-rar-compressed" -> "rar"
+            "application/x-tar", "application/x-gtar" -> "tar"
+            "application/x-compressed-tar", "application/x-gtar-compressed" -> "tar.gz"
+            else -> return name
+        }
+        return "$name.$ending"
+    }
+
     class Entry(val name: String, val isDir: Boolean, val size: Long, val modified: Long)
 
     fun isRar(file: File) = Paths.extension(file.name) == "rar"

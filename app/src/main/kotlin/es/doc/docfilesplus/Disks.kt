@@ -112,10 +112,17 @@ object Disks {
     /** Hay que traerlo antes de usarlo: no es un archivo del dispositivo. */
     fun isAway(path: String) = isRemote(path) || isArchive(path)
 
-    /** La carpeta donde está el comprimido, aunque esté dentro de otro. */
-    fun outside(path: String): String = archives[Paths.place(path)]?.let { outside(Paths.parent(it.origin.path)) } ?: path
+    /** Copias de lo que otra app da a abrir sin decir dónde está. No es un sitio que se pueda visitar. */
+    const val RECEIVED = "recibido"
+    @Volatile var received: LocalDisk? = null
 
-    fun find(path: String): Disk? = Paths.place(path).let { id -> if (isArchive(id)) archives[id] else if (id == CLOUD) CloudDisk else local.firstOrNull { it.id == id } ?: Servers.find(id)?.let(Servers::disk) }
+    /** La carpeta de un archivo. La de uno recibido es Descargas: ahí se deja lo que se saque de él. */
+    fun folderOf(path: String) = if (Paths.place(path) == RECEIVED) "$LOCAL:Download" else Paths.parent(path)
+
+    /** La carpeta donde está el comprimido, aunque esté dentro de otro. */
+    fun outside(path: String): String = archives[Paths.place(path)]?.let { outside(folderOf(it.origin.path)) } ?: path
+
+    fun find(path: String): Disk? = Paths.place(path).let { id -> if (isArchive(id)) archives[id] else if (id == CLOUD) CloudDisk else if (id == RECEIVED) received else local.firstOrNull { it.id == id } ?: Servers.find(id)?.let(Servers::disk) }
     fun of(path: String): Disk = find(path) ?: throw IOException("Ese almacenamiento no está conectado")
 
     fun isCloud(path: String) = Paths.place(path) == CLOUD
@@ -131,7 +138,7 @@ object Disks {
 
     /** Nombre corto de una carpeta y ruta que se enseña. */
     fun label(path: String) = Paths.name(path).ifEmpty { find(path)?.label ?: Paths.place(path) }
-    fun show(path: String): String = listOf(archives[Paths.place(path)]?.let { show(it.origin.path) } ?: find(path)?.label ?: Paths.place(path), Paths.raw(path)).filter { it.isNotEmpty() }.joinToString("/")
+    fun show(path: String): String = if (Paths.place(path) == RECEIVED) "Recibido de otra app" else listOf(archives[Paths.place(path)]?.let { show(it.origin.path) } ?: find(path)?.label ?: Paths.place(path), Paths.raw(path)).filter { it.isNotEmpty() }.joinToString("/")
 
     fun hasAccess(context: Context): Boolean =
         if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()

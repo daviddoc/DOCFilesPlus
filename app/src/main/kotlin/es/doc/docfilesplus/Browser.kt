@@ -23,7 +23,8 @@ object Browser {
     }
 
     /** Algo copiado o cortado, a la espera de que se pegue. */
-    class Clip(val item: RemoteItem, val move: Boolean)
+    /** Con [unzip], al pegarlo se extrae en lugar de copiarse. */
+    class Clip(val item: RemoteItem, val move: Boolean, val unzip: Boolean = false)
 
     /** Algo que se está copiando o moviendo. Los bytes cuentan también la relectura que comprueba lo subido. */
     enum class Kind { COPY, MOVE, ZIP, UNZIP }
@@ -39,7 +40,7 @@ object Browser {
 
     class Snack(val text: String, val undo: (() -> Unit)?)
     /** Un comprimido que pide contraseña. */
-    class Locked(val item: RemoteItem, val again: Boolean, val enter: Boolean = false)
+    class Locked(val item: RemoteItem, val again: Boolean, val enter: Boolean = false, val to: String = "")
     class Clash(val names: List<String>, val total: Int, val keepBoth: () -> Unit, val skip: () -> Unit, val cancel: () -> Unit)
 
     private val main = Handler(Looper.getMainLooper())
@@ -258,7 +259,7 @@ object Browser {
 
     fun up() {
         val archive = Disks.archives[Paths.place(path)]
-        if (!Paths.isRoot(path)) go(Paths.parent(path)) else if (archive != null) go(Paths.parent(archive.origin.path))
+        if (!Paths.isRoot(path)) go(Paths.parent(path)) else if (archive != null) go(Disks.folderOf(archive.origin.path))
     }
 
     /** Tecla Atrás. Devuelve false si no queda nada que deshacer y la app puede cerrarse. */
@@ -419,6 +420,21 @@ object Browser {
         return added
     }
 
+    /** Lleva algo que no está seleccionado al icono de pegar, para elegir dónde copiarlo o extraerlo. */
+    fun hold(item: RemoteItem, unzip: Boolean): List<Clip> {
+        clips.removeAll { it.item.path == item.path }
+        val made = listOf(Clip(item, false, unzip))
+        clips += made
+        changed()
+        return made
+    }
+
+    /** Lo que da otra app con «Abrir con». Si está en el dispositivo se usa tal cual; si no, se hace una copia. */
+    fun receive(context: Context, uri: android.net.Uri, type: String?, ready: (RemoteItem) -> Unit) {
+        val app = context.applicationContext
+        watched("Recibiendo el archivo", context, { watch -> Received.take(app, uri, type, watch) }, ready)
+    }
+
     fun dropClips(which: List<Clip>) {
         clips.removeAll(which.toSet())
         changed()
@@ -510,11 +526,15 @@ object Browser {
         }
 
     /** Pega [which] en [to]. Nunca sobrescribe. Lo que no se llegue a copiar vuelve al icono. */
-    fun paste(context: Context, to: String, which: List<Clip> = clips.toList()) {
+    fun paste(context: Context, to: String, all: List<Clip> = clips.toList()) {
         if (Disks.isArchive(to)) {
             snack = Snack("Dentro de un comprimido no se puede pegar", null)
             return changed()
         }
+        val (zips, which) = all.partition { it.unzip }
+        clips.removeAll(zips.toSet())
+        zips.forEach { extract(context, it.item, to = to) }
+        if (which.isEmpty()) return changed()
         val inside = which.filter { it.item.isDir && Paths.inside(to, it.item.path) }
         if (inside.isNotEmpty()) {
             alert = "Destino no válido" to "«${inside[0].item.name}» no se puede pegar dentro de sí misma."
@@ -944,23 +964,24 @@ object Browser {
         paste(context, Disks.outside(path), all.map { Clip(it, false) })
     }
 
-    /** Extrae en la carpeta donde está. Si dentro hay más de un elemento, los pone en una carpeta. */
-    fun extract(context: Context, item: RemoteItem, password: String? = null) {
+    /** Extrae en la carpeta donde está o en [to]. Si dentro hay más de un elemento, los pone en una carpeta. */
+    fun extract(context: Context, item: RemoteItem, password: String? = null, to: String = Disks.folderOf(item.path)) {
         val app = context.applicationContext
-        val folder = Paths.parent(item.path)
+        val folder = to
         finishDeletion(context)
         selection = null
         val row = Moving(Kind.UNZIP, item.name, folder)
         tracked(context, "Extrayendo «${item.name}»", row, block@{ watch ->
             val disk = Disks.of(folder)
+            val source = Disks.of(item.path)
             val temp = File(app.cacheDir, "temporal-${UUID.randomUUID()}").apply { mkdirs() }
             // En el dispositivo se extrae en la misma carpeta, para no copiarlo dos veces.
             val out = disk.file(Paths.raw(folder))?.let { Parts.make(it) } ?: File(temp, "salida")
             try {
-                val archive = disk.file(Paths.raw(item.path)) ?: File(temp, item.name).also {
+                val archive = source.file(Paths.raw(item.path)) ?: File(temp, item.name).also {
                     clean(app, item.path)
                     row.total = maxOf(item.size, 0)
-                    disk.fetch(Paths.raw(item.path), it, watch)
+                    source.fetch(Paths.raw(item.path), it, watch)
                 }
                 val rar = Paths.extension(item.name) == "rar"
                 val inflated = if (rar) Engine.rarSize(archive, password) else Archives.size(archive, password)
@@ -990,7 +1011,7 @@ object Browser {
                 temp.deleteRecursively()
             }
         }) { result ->
-            if (result == null) locked = Locked(item, password != null) else made(app, folder, result.first, result.second, "Extraído en")
+            if (result == null) locked = Locked(item, password != null, to = folder) else made(app, folder, result.first, result.second, "Extraído en")
         }
     }
 

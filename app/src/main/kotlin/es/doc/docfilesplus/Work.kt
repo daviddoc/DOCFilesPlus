@@ -2,16 +2,15 @@ package es.doc.docfilesplus
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.PendingIntent
 import android.app.job.JobInfo
 import android.app.job.JobScheduler
 import android.content.ActivityNotFoundException
-import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -150,8 +149,7 @@ object Work {
     }
 
     /**
-     * Abre la copia de trabajo con la app elegida la última vez para ese tipo de archivo.
-     * Si no hay ninguna, o con [choose], Android pregunta y se recuerda la respuesta.
+     * Abre la copia de trabajo con la app de siempre para ese tipo de archivo. Si no hay ninguna, o con [choose], pregunta.
      */
     fun openEditor(activity: Activity, item: WorkItem, choose: Boolean) {
         val editable = canEdit(item.full())
@@ -180,51 +178,38 @@ object Work {
             addFlags(flags)
         }
 
-        val ext = Paths.extension(name)
-        val known = Prefs.editors[ext]?.let(ComponentName::unflattenFromString)
-        if (editable && file != null && Office.isOffice(name) && launchOffice(activity, view, file, ext, known.takeIf { !choose })) return
-        if (known != null && !choose) {
-            try {
-                activity.startActivity(Intent(view).setComponent(known))
-                return
-            } catch (e: ActivityNotFoundException) {
-                Prefs.setEditor(ext, null)
-            } catch (e: SecurityException) {
-                Prefs.setEditor(ext, null)
-            }
-        }
-        // Android escribe en este aviso la app elegida; por eso debe ser modificable.
-        val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-        val chosen = PendingIntent.getBroadcast(
-            activity, ext.hashCode(),
-            Intent(activity, EditorChosen::class.java).putExtra(EditorChosen.EXTENSION, ext),
-            PendingIntent.FLAG_UPDATE_CURRENT or mutable,
-        )
-        activity.startActivity(
-            Intent.createChooser(view, "Abrir $name con", chosen.intentSender).addFlags(flags),
-        )
+        pick(activity, view, name, choose, file.takeIf { editable && Office.isOffice(name) })
     }
 
+    /** Una de las apps que pueden abrirlo. [byPath]: recibe la ruta del archivo en lugar de una dirección content://. */
+    private class App(val name: ComponentName, val label: String, val info: ResolveInfo, val byPath: Boolean)
+
     /**
-     * Las apps de Microsoft tratan como de solo lectura lo que se les da como content://, aunque puedan
-     * escribir en ello: solo guardan en el sitio si reciben la ruta (file://). Las demás siguen con [view].
-     * El selector de Android no permite distinguirlas, así que la lista es propia.
+     * Abre con la app de siempre o pregunta cuál, solo una vez o siempre. La lista es propia porque el selector de
+     * Android no lo pregunta y en algunos móviles tampoco dice qué se ha elegido, así que no se podía recordar.
+     *
+     * Con [office], además, las apps de Microsoft reciben la ruta (file://): tratan como de solo lectura lo que se
+     * les da como content://, aunque puedan escribir en ello.
      */
-    private fun launchOffice(activity: Activity, view: Intent, file: File, ext: String, known: ComponentName?): Boolean {
-        val direct = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.fromFile(file), view.type)
+    private fun pick(activity: Activity, view: Intent, name: String, choose: Boolean, office: File?) {
         val packages = activity.packageManager
-        fun apps(intent: Intent) = packages.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).filter { it.activityInfo.exported }
-        fun microsoft(name: String) = name.startsWith("com.microsoft.")
-        val byPath = apps(direct).filter { microsoft(it.activityInfo.packageName) }.distinctBy { it.activityInfo.packageName }
+        val ext = Paths.extension(name)
+        val direct = office?.let { Intent(Intent.ACTION_VIEW).setDataAndType(Uri.fromFile(it), view.type) }
+        fun apps(intent: Intent) = packages.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).filter {
+            it.activityInfo.exported && it.activityInfo.packageName != activity.packageName &&
+                (it.activityInfo.permission == null || activity.checkSelfPermission(it.activityInfo.permission) == PackageManager.PERMISSION_GRANTED)
+        }
+        val byPath = direct?.let(::apps).orEmpty().filter { microsoft(it.activityInfo.packageName) }.distinctBy { it.activityInfo.packageName }
         val able = byPath.map { it.activityInfo.packageName }.toSet()
+
         fun open(app: ComponentName): Boolean {
             // La actividad que admite rutas puede no ser la que se recordó.
             val target = byPath.firstOrNull { it.activityInfo.packageName == app.packageName }?.activityInfo?.let { ComponentName(it.packageName, it.name) }
-            if (microsoft(app.packageName)) OpenLog.note("${app.packageName}: .$ext ${if (target != null) "por su ruta" else "sin ruta, no la admite"}")
+            if (office != null && microsoft(app.packageName)) OpenLog.note("${app.packageName}: .$ext ${if (target != null) "por su ruta" else "sin ruta, no la admite"}")
             // Android no deja por defecto pasar rutas a otra app. Esta restricción no protege nada más aquí.
             if (target != null) StrictMode.setVmPolicy(StrictMode.VmPolicy.Builder().build())
             return try {
-                activity.startActivity(if (target != null) direct.setComponent(target) else Intent(view).setComponent(app))
+                activity.startActivity(if (target != null) direct!!.setComponent(target) else Intent(view).setComponent(app))
                 true
             } catch (e: ActivityNotFoundException) {
                 false
@@ -232,45 +217,60 @@ object Work {
                 false
             }
         }
-        if (known != null) {
-            if (open(known)) return true
+
+        val always = Prefs.editors[ext]?.let(ComponentName::unflattenFromString)
+        if (always != null && !choose) {
+            if (open(always)) return
+            // Ya no está instalada o no lo admite: se vuelve a preguntar.
             Prefs.setEditor(ext, null)
         }
-        val list = byPath + apps(view).filter { it.activityInfo.packageName !in able && it.activityInfo.packageName != activity.packageName }
-        if (list.isEmpty()) return false
-        val names = list.map { it.loadLabel(packages).toString() }
-        val rows = object : ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1, names) {
+
+        var found = byPath + apps(view).filter { it.activityInfo.packageName !in able }
+        // De un tipo que nadie conoce, las que abren cualquier cosa.
+        if (found.isEmpty()) found = apps(Intent(view).setDataAndType(view.data, "*/*"))
+        if (found.isEmpty()) throw ActivityNotFoundException()
+        val repeated = found.groupingBy { it.activityInfo.packageName }.eachCount()
+        val last = activity.getSharedPreferences("abrir", Context.MODE_PRIVATE)
+        val recent = last.getString(ext, null)
+        val used = Prefs.editors.values.mapNotNull { ComponentName.unflattenFromString(it)?.packageName }.toSet()
+        val list = found.map {
+            val info = it.activityInfo
+            val app = info.applicationInfo.loadLabel(packages).toString()
+            val own = it.loadLabel(packages).toString()
+            App(ComponentName(info.packageName, info.name), if (repeated.getValue(info.packageName) > 1 && own != app) "$app: $own" else own, it, info.packageName in able)
+        }.sortedBy { if (it.name == always || it.name.flattenToString() == recent) 0 else if (it.name.packageName in used) 1 else 2 }
+
+        // Si solo hay una, no hay nada que preguntar.
+        if (list.size == 1 && !choose && open(list[0].name)) return
+
+        val rows = object : ArrayAdapter<String>(activity, android.R.layout.simple_list_item_single_choice, list.map { it.label }) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
                 (super.getView(position, convertView, parent) as TextView).apply {
                     val side = Ui.dp(context, 32)
-                    setCompoundDrawables(list[position].loadIcon(packages).apply { setBounds(0, 0, side, side) }, null, null, null)
+                    textSize = 16f
+                    setCompoundDrawables(list[position].info.loadIcon(packages).apply { setBounds(0, 0, side, side) }, null, null, null)
                     compoundDrawablePadding = Ui.dp(context, 16)
                 }
         }
-        AlertDialog.Builder(activity)
-            .setTitle("Abrir ${file.name} con")
-            .setAdapter(rows) { _, index ->
-                val app = list[index].activityInfo.let { ComponentName(it.packageName, it.name) }
-                if (open(app)) Prefs.setEditor(ext, app.flattenToString())
-                else android.widget.Toast.makeText(activity, "${names[index]} no ha podido abrirlo", android.widget.Toast.LENGTH_LONG).show()
+        var chosen = list.indexOfFirst { it.name == always || it.name.flattenToString() == recent }
+        fun go(remember: Boolean) {
+            val app = list.getOrNull(chosen) ?: return
+            if (!open(app.name)) return android.widget.Toast.makeText(activity, "${app.label} no ha podido abrirlo", android.widget.Toast.LENGTH_LONG).show()
+            last.edit().putString(ext, app.name.flattenToString()).apply()
+            if (remember) Prefs.setEditor(ext, app.name.flattenToString())
+        }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle("Abrir «$name» con")
+            .setSingleChoiceItems(rows, chosen) { dialog, index ->
+                chosen = index
+                for (which in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE)) (dialog as AlertDialog).getButton(which).isEnabled = true
             }
-            .setNegativeButton("Cancelar", null)
-            .show()
-        return true
-    }
-}
-
-/** Recuerda la app elegida para cada tipo de archivo. */
-class EditorChosen : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val ext = intent.getStringExtra(EXTENSION) ?: return
-        @Suppress("DEPRECATION")
-        val app = intent.getParcelableExtra<ComponentName>(Intent.EXTRA_CHOSEN_COMPONENT) ?: return
-        Prefs.load(context)
-        Prefs.setEditor(ext, app.flattenToString())
+            .setPositiveButton("Siempre") { _, _ -> go(true) }
+            .setNegativeButton("Solo una vez") { _, _ -> go(false) }
+            .create()
+        dialog.show()
+        for (which in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE)) dialog.getButton(which).isEnabled = chosen >= 0
     }
 
-    companion object {
-        const val EXTENSION = "extension"
-    }
+    private fun microsoft(name: String) = name.startsWith("com.microsoft.")
 }

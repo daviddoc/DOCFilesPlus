@@ -41,6 +41,13 @@ fun appTests() {
         check(sum(item(SyncState.UPLOADING), item(SyncState.PENDING, id = "b"))!!.let { it.look == Status.Look.UPLOADING && it.count == 2 })
         check(sum(item(SyncState.UPLOADING), item(SyncState.ERROR, "algo raro", "b"), c)!!.let { it.look == f && it.count == 2 })
     }
+    test("recibir: nombres que da otra app") {
+        fun n(said: String, type: String? = null) = Archives.nameFor(said, type)
+        check(n("fotos.zip") == "fotos.zip" && n("copia.tar.gz", "application/gzip") == "copia.tar.gz")
+        check(n("descarga", "application/zip") == "descarga.zip" && n("x", "application/x-7z-compressed; a=b") == "x.7z" && n("informe.pdf", "application/octet-stream") == "informe.pdf")
+        check(n("../../datos/x.zip") == "x.zip" && n("a\\b:c?.zip") == "a_b_c_.zip" && n("..") == "archivo" && n("") == "archivo" && n(".oculto.zip") == "oculto.zip")
+        check(n("a".repeat(400) + ".zip").let { it.length == 150 && it.endsWith(".zip") })
+    }
     test("ayuda: temas, buscador y capturas") {
         val folder = File("app/src/main/assets/ayuda")
         val help = Help(File(folder, "ayuda.md").readText())

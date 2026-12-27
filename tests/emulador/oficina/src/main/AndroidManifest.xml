@@ -14,5 +14,14 @@
                 <data android:scheme="file" android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
             </intent-filter>
         </activity>
+        <activity android:name=".Navegador" android:exported="true" />
+        <activity android:name=".Editor" android:exported="true" android:label="Editor de prueba">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <provider android:name=".Regalo" android:authorities="es.doc.oficina.regalo" android:exported="false" android:grantUriPermissions="true" />
     </application>
 </manifest>

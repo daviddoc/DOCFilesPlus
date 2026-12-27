@@ -109,7 +109,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         Prefs.load(this)
         build()
-        if (savedInstanceState == null) readShortcut(intent)
+        // Al volver desde las apps recientes llega otra vez la misma orden: ya se atendió.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) readShortcut(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -119,6 +120,7 @@ class MainActivity : Activity() {
     }
 
     private fun readShortcut(intent: Intent) {
+        intent.data?.takeIf { intent.action == Intent.ACTION_VIEW }?.let { return receive(it, intent.type) }
         val path = intent.getStringExtra(EXTRA_PATH) ?: return
         shortcut = path to intent.getBooleanExtra(EXTRA_FOLDER, false)
     }
@@ -437,7 +439,7 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         // Un comprimido cuelga de la carpeta donde está.
         val steps = generateSequence(path) {
-            if (!Paths.isRoot(it)) Paths.parent(it) else Disks.archives[Paths.place(it)]?.let { archive -> Paths.parent(archive.origin.path) }
+            if (!Paths.isRoot(it)) Paths.parent(it) else Disks.archives[Paths.place(it)]?.let { archive -> Disks.folderOf(archive.origin.path) }
         }.toList().asReversed()
         steps.forEachIndexed { i, step ->
             val here = i == steps.lastIndex
@@ -619,9 +621,16 @@ class MainActivity : Activity() {
                     })
                 }
             }
-            heading(if (open.added.all { it.move }) "Toca una carpeta para mover ahí ${Browser.count(open.added.size)}" else "Toca una carpeta para copiar ahí ${Browser.count(open.added.size)}")
-            places("Pestañas", R.drawable.ic_tab, Browser.tabs.map { it.path }.distinct().filter { it != Browser.path && !Disks.isArchive(it) })
+            val unzip = open.added.all { it.unzip }
+            // Lo que no viene de esta carpeta también se puede dejar en ella.
+            val free = open.added.all { Paths.parent(it.item.path) != Browser.path }
+            heading(if (unzip) "Toca una carpeta para extraer ahí «${open.added[0].item.name}»" else if (open.added.all { it.move }) "Toca una carpeta para mover ahí ${Browser.count(open.added.size)}" else "Toca una carpeta para copiar ahí ${Browser.count(open.added.size)}")
+            places("Pestañas", R.drawable.ic_tab, Browser.tabs.map { it.path }.distinct().filter { (free && isReady(it) || it != Browser.path) && !Disks.isArchive(it) })
             places("Historial", R.drawable.ic_history, Browser.recent())
+            if (free) {
+                places("Favoritos", R.drawable.ic_star, Prefs.favorites.filter { path -> isReady(path) && path !in Browser.recent() && Browser.tabs.none { it.path == path } })
+                heading("¿En otra? Ve a ella y mantén pulsado el icono de pegar.")
+            }
             return
         }
 
@@ -657,16 +666,16 @@ class MainActivity : Activity() {
             }
             if (clips.isNotEmpty()) {
                 if (moving.isNotEmpty()) body.addView(Ui.line(this))
-                heading("Toca uno para pegarlo en «${Disks.label(Browser.path)}»")
+                heading(if (clips.all { it.unzip }) "Toca para extraerlo en «${Disks.label(Browser.path)}»" else "Toca uno para pegarlo en «${Disks.label(Browser.path)}»")
                 for (clip in clips.take(MAX_ROWS)) {
-                    entry(if (clip.move) R.drawable.ic_cut else R.drawable.ic_copy, clip.item.name, Disks.show(Paths.parent(clip.item.path)), {
+                    entry(if (clip.unzip) R.drawable.ic_unzip else if (clip.move) R.drawable.ic_cut else R.drawable.ic_copy, clip.item.name, Disks.show(Paths.parent(clip.item.path)), {
                         if (isReady(Browser.path)) Browser.paste(this, Browser.path, listOf(clip))
                     }, Ui.button(this, R.drawable.ic_close, "Quitar ${clip.item.name}") { Browser.dropClips(listOf(clip)) })
                 }
                 if (clips.size > MAX_ROWS) heading("y ${clips.size - MAX_ROWS} más")
                 body.addView(LinearLayout(this).apply {
                     setPadding(dp(14), dp(8), dp(6), dp(4))
-                    addView(Ui.chip(context, "Pegar todo aquí", 0, Ui.ACCENT) {
+                    addView(Ui.chip(context, if (clips.all { it.unzip }) "Extraer aquí" else "Pegar todo aquí", 0, Ui.ACCENT) {
                         if (isReady(Browser.path)) Browser.paste(this@MainActivity, Browser.path)
                     })
                     addView(Ui.chip(context, "Vaciar", R.drawable.ic_delete, Ui.SURFACE) { Browser.dropClips(clips) })
@@ -1393,6 +1402,10 @@ class MainActivity : Activity() {
             anchor,
             if (one == null || one.isDir) null else "Abrir con…" to { openFile(one.path, choose = true) },
             if (one == null || one.isDir || inside || !Archives.canExtract(one.name)) null else "Extraer aquí" to { Browser.extract(this, one) },
+            if (one == null || one.isDir || inside || !Archives.canExtract(one.name)) null else "Extraer en…" to {
+                Browser.clearSelection()
+                chooseFolder(one, unzip = true)
+            },
             if (Browser.found != null || inside) null else (if (items.all(Browser::isPinned)) "Dejar de fijar" else "Fijar arriba") to {
                 Prefs.setPinned(Browser.path, items.map { it.name }, !items.all(Browser::isPinned))
                 Browser.clearSelection()
@@ -1409,6 +1422,38 @@ class MainActivity : Activity() {
             "Copiar ruta" to { copyPath(items.map { it.path }) },
             "Propiedades" to { properties(items) },
         )
+    }
+
+    /** Otra app nos da un archivo con «Abrir con». */
+    private fun receive(uri: Uri, type: String?) {
+        Disks.refresh(this)
+        Browser.receive(this, uri, type) { item -> root.post { if (!isDestroyed) askReceived(item) } }
+    }
+
+    private fun askReceived(item: RemoteItem) {
+        closePanel()
+        closeSidebar()
+        val known = Paths.place(item.path) != Disks.RECEIVED
+        val zip = Archives.canExtract(item.name)
+        val folder = Disks.folderOf(item.path)
+        val options = listOfNotNull<Pair<String, () -> Unit>>(
+            if (zip) "Explorar" to { Browser.enter(this, item) } else null,
+            if (zip) "Extraer en «${Disks.label(folder)}»" to { Browser.go(folder); Browser.extract(this, item, to = folder) } else null,
+            if (zip) "Extraer en…" to { chooseFolder(item, unzip = true) } else null,
+            "Copiar a…" to { chooseFolder(item, unzip = false) },
+            if (known) "Ver en su carpeta" to { Browser.go(folder) } else null,
+        )
+        AlertDialog.Builder(this)
+            .setTitle("${item.name} (${size(item.size)})")
+            .setItems(options.map { it.first }.toTypedArray()) { _, which -> options[which].second(); render() }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    /** Las carpetas a un toque o, para cualquier otra, el icono de pegar. */
+    private fun chooseFolder(item: RemoteItem, unzip: Boolean) {
+        closePanel()
+        togglePanel(Panel.Kind.PLACES, Browser.hold(item, unzip))
     }
 
     private fun selectionMenu(anchor: View) {
@@ -1491,7 +1536,7 @@ class MainActivity : Activity() {
             .setView(form(field))
             .setPositiveButton(if (locked.enter) "Entrar" else "Extraer") { _, _ ->
                 val typed = field.text.toString().ifEmpty { null }
-                if (locked.enter) Browser.enter(this, locked.item, typed) else Browser.extract(this, locked.item, typed)
+                if (locked.enter) Browser.enter(this, locked.item, typed) else Browser.extract(this, locked.item, typed, locked.to)
             }
             .setNegativeButton("Cancelar", null)
             .show()

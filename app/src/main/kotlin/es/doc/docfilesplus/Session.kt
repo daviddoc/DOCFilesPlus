@@ -64,6 +64,7 @@ object Session {
             val launched = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime())
             app.cacheDir.listFiles()?.filter { it.lastModified() < launched }?.filter { it.name.startsWith("prueba-") || it.name.startsWith("temporal-") || it.name == "compartir" }
                 ?.forEach { it.deleteRecursively() }
+            java.io.File(app.cacheDir, Disks.RECEIVED).listFiles()?.filter { it.lastModified() < launched }?.forEach { it.deleteRecursively() }
             // Compara las copias de trabajo por si algún cambio no llegó a anotarse.
             Work.syncer(app).scan()
             Work.schedule(app)

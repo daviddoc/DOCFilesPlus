@@ -123,7 +123,14 @@ Pasa si el archivo cambió en otro sitio mientras lo editabas. No se pierde ning
 @captura conflicto: Las dos versiones de un archivo
 
 ## Elegir con qué app se abre
-La primera vez, Android pregunta y la app lo recuerda para ese tipo de archivo. Para cambiarlo, selecciona el archivo y elige **⋮** → «Abrir con…».
+La primera vez que abras un tipo de archivo, elige la app y después:
+
+- **Solo una vez:** la próxima vez volverá a preguntar, con esa app ya marcada.
+- **Siempre:** los archivos de ese tipo se abrirán con ella sin preguntar.
+
+Para cambiarla, selecciona el archivo y elige **⋮** → «Abrir con…». Para que vuelva a preguntar por todos los tipos, Ajustes → «Olvidar con qué app se abre cada tipo».
+
+@captura abrir-con: Elegir la app
 
 ## Lo que solo se puede leer
 Los HTML de OneDrive y los Word, Excel y PowerPoint antiguos (.doc, .xls, .ppt) se abren para leer, porque OneDrive puede cambiarlos por dentro y no habría forma segura de comprobar la subida.
@@ -183,9 +190,14 @@ Selecciona varios y toca el lápiz. Puedes buscar y reemplazar, numerar, o inser
 - **Comprimir:** selecciona y toca la caja. Puedes elegir ZIP o 7Z y poner contraseña. Si la **mantienes pulsada**, crea un ZIP sin preguntar nada.
 - **Mirar dentro:** toca un ZIP, 7Z, RAR, TAR o TAR.GZ y se abre como una carpeta.
 - **Sacar solo una parte:** entra, selecciona y toca «Extraer».
-- **Sacarlo todo:** entra y toca «Extraer todo», o selecciónalo y elige **⋮** → «Extraer aquí».
+- **Sacarlo todo:** entra y toca «Extraer todo», o selecciónalo y elige **⋮** → «Extraer aquí» o «Extraer en…» para otra carpeta.
 
 @captura comprimido: Dentro de un ZIP
+
+## Un comprimido descargado con el navegador
+Al abrir la descarga, elige DOCFiles+. Puedes explorarlo sin extraerlo, extraerlo en su carpeta o en otra, o copiarlo a donde quieras.
+
+@captura recibido: Un ZIP abierto desde otra app
 
 ## Vista previa
 Selecciona un archivo y toca el ojo. Funciona con fotos, PDF, Word, Excel, PowerPoint, Markdown, texto, audio y vídeo. Desliza a los lados para ver el siguiente.
