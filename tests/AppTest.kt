@@ -50,6 +50,7 @@ fun appTests() {
         help.topics.indices.forEach { i -> help.html(i) { true }.let { check("@captura" !in it && "**" !in it) { help.topics[i].title } } }
         check("<img" !in help.html(0) { false } && "<img" in help.html(0) { true })
         check(help.shots.size == help.shots.toSet().size)
+        check(help.shots.map { "$it.webp" }.toSet() == folder.list()!!.filter { it.endsWith(".webp") }.toSet()) { "capturas que faltan o sobran" }
     }
     test("borrar para siempre: carpetas enteras, sin seguir los enlaces") {
         val d = java.nio.file.Files.createTempDirectory("borrar").toFile()
