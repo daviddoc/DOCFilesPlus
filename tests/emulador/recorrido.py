@@ -477,6 +477,7 @@ def _():
     tap("Cuando hay dos versiones")
     ok("abre su página por ese apartado", find("Cuando hay dos versiones", wait=20) and find("Editar y subir"))
     time.sleep(2)
+    shot("ayuda-pagina")
     sh("input keyevent 4")
     ok("atrás vuelve a los temas", find("Buscar en la ayuda", part=True) or find("versiones"))
 
@@ -1446,7 +1447,10 @@ def _():
     take("carpeta")
     tap("Barra lateral")
     take("barra-lateral")
-    tap("Trabajo", long=True, last=True)
+    below = at(find("Download"))[1]
+    x, y = min((at(n) for n in nodes() if n["text"] == "Trabajo" and at(n)[1] > below), key=lambda p: p[1])
+    sh(f"input swipe {x} {y} {x} {y} 800")
+    time.sleep(1)
     take("favorito", (0, .75))
     home()
     # Otras carpetas visitadas, para que haya destinos.
