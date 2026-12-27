@@ -1046,12 +1046,11 @@ def _():
     here("Documents", "Aspecto")
     for name in ["Notas.md", "Acta.docx", "Informe.pdf", "foto.jpg"]:
         here("Documents", "Aspecto")
-        tap("Seleccionar " + name) if find("Seleccionar " + name, wait=2) else (tap("Filtrar", part=True), write(name[:4]), tap("Seleccionar " + name))
-        tap("Más opciones", last=True)
+        tap("Seleccionar " + name) if find("Seleccionar " + name, wait=2) else (tap("Filtrar y buscar"), write(name[:4]), tap("Seleccionar " + name))
         tap("Vista previa")
         time.sleep(4)
         shot("claro-previa-" + name.split(".")[0])
-    for name in ["Aplicaciones", "Papelera", "Añadir conexión", "Subidas y cambios"]:
+    for name in ["Aplicaciones", "Papelera", "Añadir conexión", "Todo subido"]:
         home()
         tap("Barra lateral")
         try:
