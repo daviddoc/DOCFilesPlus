@@ -32,10 +32,16 @@ object Notices {
     fun watching(context: Context, items: List<WorkItem>): Notification {
         manager(context)
         val waiting = items.filter { it.state != SyncState.SYNCED && it.state != SyncState.CONFLICT }
+        val online = Work.online(context)
         val title = when (waiting.size) {
             0 -> "Todo subido"
-            1 -> "Sin subir: ${waiting[0].name}"
-            else -> "${waiting.size} archivos sin subir"
+            1 -> waiting[0].name
+            else -> Status.summary(waiting, emptySet(), online)!!.text
+        }
+        val about = when (waiting.size) {
+            0 -> "Atento a lo que guarden los editores"
+            1 -> Status.of(waiting[0], online).text
+            else -> waiting.joinToString(", ") { it.name }
         }
         val stop = PendingIntent.getService(
             context, 1,
@@ -45,7 +51,7 @@ object Notices {
         return Notification.Builder(context, WATCH)
             .setSmallIcon(if (waiting.isEmpty()) android.R.drawable.stat_sys_upload_done else android.R.drawable.stat_sys_upload)
             .setContentTitle(title)
-            .setContentText(waiting.firstOrNull { it.error.isNotEmpty() }?.error ?: "Atento a lo que guarden los editores")
+            .setContentText(about)
             .setContentIntent(open(context))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -60,8 +66,9 @@ object Notices {
     /** Avisa una vez de cada conflicto o error nuevo. */
     @Synchronized
     fun problems(context: Context) {
+        Prefs.load(context)
         val items = Work.store(context).visible()
-            .filter { it.state == SyncState.CONFLICT || it.state == SyncState.ERROR }
+            .filter { it.state == SyncState.CONFLICT && Status.key(it) !in Prefs.seenConflicts || Status.of(it, Work.online(context)).look == Status.Look.FAILED }
         val key = items.joinToString("|") { "${it.id}${it.state}${it.error}${it.remotePath}" }
         if (key == lastProblem) return
         lastProblem = key

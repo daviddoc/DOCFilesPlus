@@ -159,6 +159,19 @@ class LocalDisk(override val id: String, override val label: String, val root: F
     }
 
     override fun remove(path: String, isDir: Boolean) = trash.put(file(path), path)
+    /** Sin papelera. Un enlace se quita sin tocar lo que hay al otro lado. */
+    fun erase(path: String) {
+        val file = file(path)
+        java.nio.file.Files.walkFileTree(file.toPath(), object : java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
+            override fun visitFile(f: java.nio.file.Path, a: java.nio.file.attribute.BasicFileAttributes) = delete(f)
+            override fun postVisitDirectory(d: java.nio.file.Path, e: IOException?) = if (e != null) throw e else delete(d)
+            private fun delete(p: java.nio.file.Path): java.nio.file.FileVisitResult {
+                java.nio.file.Files.delete(p)
+                return java.nio.file.FileVisitResult.CONTINUE
+            }
+        })
+    }
+
     override fun fetch(path: String, to: File, watch: Watch) = copyFile(file(path), to, watch)
     override fun store(from: File, to: String, watch: Watch) = copyFile(from, file(to), watch)
 

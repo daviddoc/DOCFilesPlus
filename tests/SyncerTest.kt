@@ -356,5 +356,6 @@ fun main() {
         }
     }
     filesTests()
+    appTests()
     println("$passed pruebas superadas")
 }

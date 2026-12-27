@@ -36,7 +36,26 @@ object Prefs {
         private set
     var foldersFirst = true
     var showHidden = false
-    var groupDays = false
+
+    /** Carpetas que se ven agrupadas por día, y si en ellas lo antiguo va primero. */
+    private var grouped = mapOf<String, Boolean>()
+    fun isGrouped(folder: String) = folder in grouped
+
+    /** El orden general, salvo en las carpetas agrupadas, que van siempre por fecha. */
+    fun sortOf(folder: String) = if (isGrouped(folder)) Sort.DATE else sort
+    fun isAscending(folder: String) = grouped[folder] ?: ascending
+
+    fun setGrouped(folder: String, on: Boolean, up: Boolean = false) {
+        grouped = if (on) ((grouped - folder).toList() + (folder to up)).takeLast(VIEWS).toMap() else grouped - folder
+        save()
+    }
+
+    /** En una carpeta agrupada, el sentido de la fecha es solo suyo. Otro orden deja de agruparla. */
+    fun setSortIn(folder: String, by: Sort, up: Boolean) {
+        if (isGrouped(folder) && by == Sort.DATE) return setGrouped(folder, true, up)
+        grouped = grouped - folder
+        setSort(by, up)
+    }
 
     /** Vista de las carpetas en las que no se ha elegido otra. */
     var view = View.DETAILS
@@ -75,6 +94,11 @@ object Prefs {
     var underway: String
         get() = store?.getString("copias", null).orEmpty()
         set(value) { store?.edit()?.putString("copias", value)?.apply() }
+
+    /** Avisos de «hay dos versiones» que la persona ya ha revisado. */
+    var seenConflicts: Set<String>
+        get() = store?.getStringSet("conflictos", null).orEmpty().toSet()
+        set(value) { store?.edit()?.putStringSet("conflictos", value)?.apply() }
 
     @Synchronized
     fun save() {
@@ -129,6 +153,7 @@ object Prefs {
         }
         pins = names.filterValues { it.isNotEmpty() }
         views = views.mapKeys { f(it.key) }
+        grouped = grouped.mapKeys { f(it.key) }
         save()
     }
 
@@ -137,6 +162,7 @@ object Prefs {
         history = history.filterNot { Paths.inside(it, path) }
         pins = pins.filterKeys { !Paths.inside(it, path) }
         views = views.filterKeys { !Paths.inside(it, path) }
+        grouped = grouped.filterKeys { !Paths.inside(it, path) }
         setPinned(Paths.parent(path), listOf(Paths.name(path)), false)
     }
 
@@ -150,7 +176,8 @@ object Prefs {
         .put("pestanas", paths(tabs)).put("favoritos", paths(favorites)).put("historial", paths(history))
         .put("fijados", JSONObject().also { o -> pins.forEach { (k, v) -> o.put(k, JSONArray(v)) } })
         .put("editores", JSONObject(editors))
-        .put("orden", sort.name).put("ascendente", ascending).put("porDias", groupDays)
+        .put("orden", sort.name).put("ascendente", ascending)
+        .put("agrupadas", JSONObject().also { o -> grouped.forEach { (k, v) -> if (!Disks.isArchive(k)) o.put(k, v) } })
         .put("vista", view.name).put("vistas", JSONObject().also { o -> views.forEach { (k, v) -> if (!Disks.isArchive(k)) o.put(k, v.name) } })
         .put("carpetasPrimero", foldersFirst).put("ocultos", showHidden).put("conexiones", showConnections)
         .put("historialEnTira", stripHistory).put("letra", textSize).put("lugarPestanas", tabsPlace.name)
@@ -182,6 +209,8 @@ object Prefs {
         fun view(name: String) = View.entries.firstOrNull { it.name == name } ?: View.DETAILS
         val seen = o.optJSONObject("vistas") ?: JSONObject()
         val newViews = seen.keys().asSequence().filter(::known).associate { path(it) to view(seen.getString(it)) }
+        val days = o.optJSONObject("agrupadas") ?: JSONObject()
+        val newGrouped = days.keys().asSequence().filter(::known).associate { path(it) to days.getBoolean(it) }
         val newStart = path(o.optString("inicio", "onedrive:")).takeIf(::known) ?: "onedrive:"
         val newPlace = TabsPlace.valueOf(o.optString("lugarPestanas", TabsPlace.BOTTOM.name))
 
@@ -195,7 +224,7 @@ object Prefs {
         tabsPlace = newPlace
         views = newViews
         view = view(o.optString("vista"))
-        groupDays = o.optBoolean("porDias", false)
+        grouped = newGrouped
         ascending = o.optBoolean("ascendente", true)
         foldersFirst = o.optBoolean("carpetasPrimero", true)
         showHidden = o.optBoolean("ocultos", false)

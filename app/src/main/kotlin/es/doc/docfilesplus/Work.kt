@@ -78,6 +78,11 @@ object Work {
         Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)
             ?.takeIf { it.isNotBlank() } ?: "${Build.MANUFACTURER} ${Build.MODEL}"
 
+    fun online(context: Context) = context.getSystemService(android.net.ConnectivityManager::class.java).activeNetwork != null
+
+    /** Lo que hay que enseñar de las subidas, o null si no hay nada pendiente. */
+    fun summary(context: Context): Status.Summary? = Status.summary(store(context).visible(), Prefs.seenConflicts, online(context))
+
     fun notifyChange() {
         main.post { listeners.forEach { it() } }
     }

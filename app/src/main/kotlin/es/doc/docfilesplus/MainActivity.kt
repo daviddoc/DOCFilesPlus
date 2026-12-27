@@ -61,6 +61,7 @@ class MainActivity : Activity() {
     private lateinit var snackBar: LinearLayout
     private lateinit var crumbs: HorizontalScrollView
     private lateinit var clipButton: ClipView
+    private lateinit var stateButton: StateView
     private var panel: Panel? = null
     private var dragging = false
     private lateinit var bar: LinearLayout
@@ -73,9 +74,15 @@ class MainActivity : Activity() {
     private var sidebarHistory = false
 
     private val adapter = Rows()
+    private val updateChanged = { renderUpdate() }
     private var shownTab: Browser.Tab? = null
     private var shownPath = ""
     private var unsent = mapOf<String, SyncState>()
+
+    /** Lo que se dice junto a cada archivo editado, y el resumen de la cabecera. */
+    private var marks = mapOf<String, Status.Mark>()
+    private var summary: Status.Summary? = null
+    private val calm = Runnable { readWork(); render() }
     private var drawn = HashMap<View, Any>()
     private var isResumedNow = false
     private var askedNotifications = false
@@ -121,7 +128,7 @@ class MainActivity : Activity() {
         Session.onChange = ::render
         Browser.onChange = ::render
         Browser.onProgress = ::renderClips
-        Update.onChange = ::renderUpdate
+        Update.listeners.add(updateChanged)
         Update.check(this)
         Work.listeners.add(workChanged)
         readWork()
@@ -137,7 +144,7 @@ class MainActivity : Activity() {
         Session.onChange = null
         Browser.onChange = null
         Browser.onProgress = null
-        Update.onChange = null
+        Update.listeners.remove(updateChanged)
         Work.listeners.remove(workChanged)
         super.onStop()
     }
@@ -145,6 +152,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         isResumedNow = true
+        readWork()
         render()
     }
 
@@ -154,9 +162,34 @@ class MainActivity : Activity() {
     }
 
     private fun readWork() {
-        unsent = Work.store(this).list()
-            .filter { it.state != SyncState.SYNCED && it.state != SyncState.CONFLICT }
-            .associate { it.full() to it.state }
+        val items = Work.store(this).visible()
+        val online = Work.online(this)
+        val seen = Prefs.seenConflicts
+        unsent = items.filter { it.state != SyncState.SYNCED && it.state != SyncState.CONFLICT }.associate { it.full() to it.state }
+        marks = HashMap<String, Status.Mark>().apply {
+            for (item in items) {
+                if (item.state == SyncState.SYNCED || item.state == SyncState.CONFLICT && Status.key(item) in seen) continue
+                val mark = Status.of(item, online)
+                // Las dos versiones de un conflicto se marcan igual, para encontrar la una desde la otra.
+                if (item.state == SyncState.CONFLICT) putIfAbsent(item.full(item.conflictOf), mark)
+                put(item.full(), mark)
+            }
+        }
+        summary = Status.summary(items, seen, online)
+        // Todo subido: se dice unos segundos, también si terminó mientras se estaba en el editor.
+        root.removeCallbacks(calm)
+        if (summary != null) return
+        val done = items.filter { it.state == SyncState.SYNCED && it.updated > told }
+        if (done.isEmpty() || !isResumedNow) return
+        if (tellUntil == 0L) tellUntil = System.currentTimeMillis() + DONE_MS
+        val left = tellUntil - System.currentTimeMillis()
+        if (left > 0) {
+            summary = Status.Summary(Status.Look.DONE, done.size, if (done.size == 1) "Subido: ${done[0].name}" else "${done.size} archivos subidos")
+            root.postDelayed(calm, left)
+        } else {
+            told = System.currentTimeMillis()
+            tellUntil = 0
+        }
     }
 
     // ---------- construcción ----------
@@ -193,6 +226,11 @@ class MainActivity : Activity() {
                 true
             }
         }
+        stateButton = StateView(this).apply {
+            background = Ui.ripple(0, dp(24).toFloat())
+            visibility = View.GONE
+            setOnClickListener { startActivity(Intent(context, ChangesActivity::class.java)) }
+        }
         val top = row(56).apply {
             addView(menuButton, square)
             addView(LinearLayout(context).apply {
@@ -205,6 +243,7 @@ class MainActivity : Activity() {
                 setOnClickListener { if (inSelection()) selectionMenu(it) }
             }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
             addView(cancelButton, LinearLayout.LayoutParams(Ui.WRAP, dp(40)))
+            addView(stateButton, LinearLayout.LayoutParams(dp(48), dp(52)))
             addView(clipButton, LinearLayout.LayoutParams(dp(52), dp(52)))
             addView(upButton, LinearLayout.LayoutParams(dp(46), dp(52)))
         }
@@ -327,6 +366,8 @@ class MainActivity : Activity() {
         subtitle.visibility = if (subtitle.text.isEmpty()) View.GONE else View.VISIBLE
         renderTabs(connected)
         renderList(connected, items)
+        stateButton.visibility = if (summary == null) View.GONE else View.VISIBLE
+        summary?.let(stateButton::show)
         renderClips()
         renderBar(connected, s)
         renderSnack()
@@ -410,7 +451,7 @@ class MainActivity : Activity() {
                 setOnLongClickListener {
                     menu(
                         it,
-                        "Abrir en otra pestaña" to { Browser.addTab(step) },
+                        "Abrir en pestaña nueva" to { Browser.addTab(step) },
                         if (step in Prefs.favorites || Disks.isArchive(step)) null else "Añadir a favoritos" to { Prefs.toggleFavorite(step); render() },
                         "Copiar ruta" to { copyPath(listOf(step)) },
                     )
@@ -484,8 +525,8 @@ class MainActivity : Activity() {
                 ellipsize = TextUtils.TruncateAt.END
                 if (on) compoundDrawablesRelative[0]?.setTint(Color.WHITE)
             }
-        fun order(label: String, by: Prefs.Sort, up: Boolean) = option(label, 0, Prefs.sort == by && Prefs.ascending == up) {
-            Prefs.setSort(by, up)
+        fun order(label: String, by: Prefs.Sort, up: Boolean) = option(label, 0, Prefs.sortOf(here) == by && Prefs.isAscending(here) == up) {
+            Prefs.setSortIn(here, by, up)
             closePanel()
             render()
         }
@@ -495,15 +536,16 @@ class MainActivity : Activity() {
         pair(order("Tamaño: mayor", Prefs.Sort.SIZE, false), order("Tamaño: menor", Prefs.Sort.SIZE, true))
         pair(order("Tipo A-Z", Prefs.Sort.TYPE, true), order("Tipo Z-A", Prefs.Sort.TYPE, false))
         body.addView(Ui.line(this))
-        val grouped = Prefs.groupDays && Prefs.sort == Prefs.Sort.DATE
+        val grouped = Prefs.isGrouped(here)
         pair(
-            option("Agrupar por día", if (grouped) R.drawable.ic_check else 0, grouped) {
-                Prefs.groupDays = !grouped
-                // Agrupar solo tiene sentido por fecha: si no lo estaba, se ordena así.
-                if (!grouped && Prefs.sort != Prefs.Sort.DATE) Prefs.setSort(Prefs.Sort.DATE, false) else Prefs.save()
+            option("Agrupar esta carpeta por día", if (grouped) R.drawable.ic_check else 0, grouped) {
+                // Solo en esta carpeta, que pasa a ordenarse por fecha. Las demás siguen como estaban.
+                Prefs.setGrouped(here, !grouped)
                 closePanel()
                 render()
             },
+        )
+        pair(
             option("Carpetas primero", if (Prefs.foldersFirst) R.drawable.ic_check else 0, Prefs.foldersFirst) {
                 Prefs.foldersFirst = !Prefs.foldersFirst
                 Prefs.save()
@@ -824,6 +866,7 @@ class MainActivity : Activity() {
             add(R.drawable.ic_share, "Compartir", !anyFolder) { share() }
             add(R.drawable.ic_more, "Más opciones") { itemMenu(it) }
             add(R.drawable.ic_delete, "Borrar") { askDelete() }
+            bar.getChildAt(bar.childCount - 1).setOnLongClickListener { askDelete(forever = true); true }
         }
     }
 
@@ -853,7 +896,7 @@ class MainActivity : Activity() {
         if ((before as? List<*>)?.size != offered.size) facts.scrollTo(0, 0)
     }
 
-    /** Una franja sobre la lista cuando hay una compilación nueva. */
+    /** Una franja sobre la lista cuando hay una versión nueva. Tocar el texto enseña sus novedades. */
     private fun renderUpdate() {
         if (isDestroyed) return
         val state = Update.state
@@ -865,19 +908,25 @@ class MainActivity : Activity() {
         val ready = state == Update.State.READY
         val text = when {
             Update.note.isNotEmpty() -> Update.note
-            ready && busy -> "Compilación ${next.build} descargada. Se instalará al acabar lo que está en marcha"
-            ready -> "Compilación ${next.build} descargada"
-            else -> "Compilación ${next.build} disponible"
+            ready && busy -> "Versión ${next.version} descargada. Se instalará al acabar lo que está en marcha"
+            ready -> "Versión ${next.version} descargada"
+            else -> "Versión ${next.version} disponible"
         }
         val action = if (state == Update.State.FOUND) "Descargar" else if (ready && !busy) "Instalar" else null
-        if (redraw(updateBar, listOf(state, action, next.build))) {
+        if (redraw(updateBar, listOf(state, action, next.version))) {
             updateBar.removeAllViews()
-            updateBar.addView(Ui.text(this, text, 14.5f).apply { maxLines = 3 }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { marginEnd = dp(8) })
+            updateBar.addView(Ui.text(this, text, 14.5f).apply {
+                maxLines = 3
+                gravity = Gravity.CENTER_VERTICAL
+                minHeight = dp(44)
+                background = Ui.ripple(0)
+                setOnClickListener { startActivity(Intent(context, UpdatesActivity::class.java)) }
+            }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { marginEnd = dp(8) })
             if (action != null) updateBar.addView(Ui.chip(this, action, 0, Ui.ACCENT) {
                 if (Update.state == Update.State.READY) installUpdate() else Update.download(this)
             }, LinearLayout.LayoutParams(Ui.WRAP, dp(38)))
             val stop = state == Update.State.LOADING
-            updateBar.addView(Ui.button(this, R.drawable.ic_close, if (stop) "Cancelar la descarga" else "Ocultar hasta la siguiente compilación") { Update.hide(this) }, LinearLayout.LayoutParams(dp(48), dp(44)))
+            updateBar.addView(Ui.button(this, R.drawable.ic_close, if (stop) "Cancelar la descarga" else "Ocultar hasta la siguiente versión") { Update.hide(this) }, LinearLayout.LayoutParams(dp(48), dp(44)))
         }
         (updateBar.getChildAt(0) as TextView).write(text)
         if (Update.opens && ready && !busy && isResumedNow) installUpdate()
@@ -933,7 +982,7 @@ class MainActivity : Activity() {
             val marked = Browser.selection?.items?.keys?.toSet().orEmpty()
             val width = list.width
             // Repintar sin necesidad cortaría una pulsación larga.
-            val now = listOf(next, marked, unsent, Prefs.version, Browser.found != null, width, LocalDate.now(), Browser.path)
+            val now = listOf(next, marked, marks, Prefs.version, Browser.found != null, width, LocalDate.now(), Browser.path)
             if (now == shown) return
             shown = now
             selected = marked
@@ -951,7 +1000,7 @@ class MainActivity : Activity() {
                 chunks.forEachIndexed { i, chunk -> made += Line(null, chunk, i % 2 == 1, mark && i == chunks.lastIndex) }
             }
             val (pinned, rest) = items.partition(Browser::isPinned)
-            if (Prefs.groupDays && Prefs.sort == Prefs.Sort.DATE) {
+            if (Prefs.isGrouped(Browser.path)) {
                 val groups = (if (pinned.isEmpty()) emptyList() else listOf("Fijado" to pinned)) + Days.split(rest, Prefs.foldersFirst)
                 for ((title, group) in groups) {
                     made += Line(title, group, false, false)
@@ -1024,11 +1073,10 @@ class MainActivity : Activity() {
 
         private fun divider() = View(this@MainActivity).apply { setBackgroundColor(Color.parseColor("#52525B")) }
 
-        private fun note(item: RemoteItem): String {
-            val state = unsent[item.path]
+        private fun note(item: RemoteItem): CharSequence {
+            val mark = marks[item.path]
             return when {
-                state == SyncState.UPLOADING -> "Subiendo"
-                state != null -> "Sin subir"
+                mark != null -> Ui.marked(this@MainActivity, mark.look, mark.text, 15)
                 Browser.found != null -> Disks.show(Paths.parent(item.path))
                 item.link.isNotEmpty() -> "Documento de Google"
                 Browser.isPinned(item) -> "Fijado"
@@ -1045,7 +1093,7 @@ class MainActivity : Activity() {
             row.name.text = item.name
             row.name.textSize = Prefs.textSize.toFloat()
             row.note.text = note(item)
-            row.note.setTextColor(if (unsent[item.path] != null) Ui.WARN else Ui.DIM)
+            row.note.setTextColor(marks[item.path]?.let { Ui.color(it.look) } ?: Ui.DIM)
             row.note.visibility = if (row.note.text.isEmpty()) View.GONE else View.VISIBLE
             row.size.text = if (item.isDir) "" else size(item.size)
             row.size.visibility = if (item.isDir) View.GONE else View.VISIBLE
@@ -1058,11 +1106,12 @@ class MainActivity : Activity() {
             val cell = view.tag as Cell
             val on = item.path in selected
             cell.item = item
-            cell.name.text = item.name
+            val state = marks[item.path]
+            cell.name.text = if (state == null) item.name else Ui.marked(this@MainActivity, state.look, item.name, 16)
             cell.name.textSize = Prefs.textSize - if (mode == Prefs.View.LIST) 0.5f else 2f
-            cell.name.setTextColor(if (unsent[item.path] != null) Ui.WARN else Ui.TEXT)
+            cell.name.setTextColor(if (state != null) Ui.color(state.look) else Ui.TEXT)
             view.background = Ui.ripple(if (on) Ui.SELECTED else 0, dp(8).toFloat())
-            view.contentDescription = item.name
+            view.contentDescription = if (state == null) item.name else "${item.name}, ${state.text}"
             val mark = cell.mark
             if (mark == null) return cell.kind.show(item, on)
             cell.kind.show(item, false)
@@ -1348,7 +1397,7 @@ class MainActivity : Activity() {
                 Prefs.setPinned(Browser.path, items.map { it.name }, !items.all(Browser::isPinned))
                 Browser.clearSelection()
             },
-            if (one == null || !one.isDir) null else "Abrir en otra pestaña" to {
+            if (one == null || !one.isDir) null else "Abrir en pestaña nueva" to {
                 Browser.clearSelection()
                 Browser.addTab(one.path)
             },
@@ -1381,16 +1430,21 @@ class MainActivity : Activity() {
         )
     }
 
-    /** En SMB y FTP no hay papelera, así que se pregunta antes. */
-    private fun askDelete() {
+    /** En SMB y FTP no hay papelera, así que se pregunta antes. Con [forever], tampoco se usa la del dispositivo. */
+    private fun askDelete(forever: Boolean = false) {
         val items = selected()
-        if (items.all { Disks.hasTrash(it.path) }) return Browser.delete(this)
+        if (items.isEmpty()) return
+        val trash = items.all { Disks.hasTrash(it.path) }
+        if (trash && !forever) return Browser.delete(this)
+        if (trash && items.any { Disks.isRemote(it.path) }) {
+            return show("Aquí no se puede borrar para siempre", "${Disks.find(items[0].path)?.label} guarda en su propia papelera todo lo que se borra. Bórralo con un toque y vacía la papelera desde su web.")
+        }
         val place = Disks.find(items[0].path)?.label
         AlertDialog.Builder(this)
             .setTitle("¿Borrar para siempre?")
             .setMessage(items.take(6).joinToString("\n") { "«${it.name}»" } + (if (items.size > 6) "\ny ${items.size - 6} más" else "") +
-                "\n\n$place no tiene papelera: no se podrá recuperar.")
-            .setPositiveButton("Borrar") { _, _ -> Browser.delete(this) }
+                if (trash) "\n\nNo pasará por la papelera: no se podrá recuperar." else "\n\n$place no tiene papelera: no se podrá recuperar.")
+            .setPositiveButton("Borrar") { _, _ -> if (trash) Browser.deleteForever(this) else Browser.delete(this) }
             .setNegativeButton("Cancelar", null)
             .show()
     }
@@ -1670,6 +1724,7 @@ class MainActivity : Activity() {
         var startY = 0f
         var target = 0
         var lifted = false
+        val rest = row.background
         fun lift() {
             lifted = true
             dragging = true
@@ -1710,12 +1765,17 @@ class MainActivity : Activity() {
                         lifted = false
                         dragging = false
                         view.isPressed = false
-                        drawn.remove(sidebar)
                         val mine = all.indexOf(row)
-                        if (e.actionMasked == android.view.MotionEvent.ACTION_UP && target != mine) drop(target)
-                        else {
-                            fillSidebar()
-                            if (!moved && e.actionMasked == android.view.MotionEvent.ACTION_UP) still()
+                        val up = e.actionMasked == android.view.MotionEvent.ACTION_UP
+                        if (up && !moved) {
+                            // La fila se queda donde está: si se rehiciera la lista, el menú perdería su sitio y saldría arriba.
+                            row.elevation = 0f
+                            row.translationY = 0f
+                            row.background = rest
+                            still()
+                        } else {
+                            drawn.remove(sidebar)
+                            if (up && target != mine) drop(target) else fillSidebar()
                         }
                     }
                     was
@@ -1758,8 +1818,7 @@ class MainActivity : Activity() {
     private fun fillSidebar() {
         val panel = sidebar?.tag as? ScrollView ?: return
         if (dragging) return
-        val waiting = unsent.size
-        val key = listOf(Prefs.version, Browser.tabs.map { it.path }, Browser.current, sidebarHistory, waiting, unsent.values.toList(), Session.connected, Browser.path, Disks.local.map { it.id }, Disks.hasAccess(this), Servers.list)
+        val key = listOf(Prefs.version, Browser.tabs.map { it.path }, Browser.current, sidebarHistory, summary, Session.connected, Browser.path, Disks.local.map { it.id }, Disks.hasAccess(this), Servers.list)
         if (!redraw(sidebar!!, key)) return
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1808,7 +1867,8 @@ class MainActivity : Activity() {
             ) { go(path) }
             row.setOnLongClickListener {
                 if (sidebarHistory) {
-                    menu(it, "Añadir a favoritos" to { if (path !in Prefs.favorites) Prefs.toggleFavorite(path); render() },
+                    menu(it, "Abrir en pestaña nueva" to { closeSidebar(); Browser.addTab(path) },
+                        "Añadir a favoritos" to { if (path !in Prefs.favorites) Prefs.toggleFavorite(path); render() },
                         "Borrar el historial" to { Prefs.clearHistory(); render() })
                 }
                 true
@@ -1817,7 +1877,10 @@ class MainActivity : Activity() {
                 row.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.ic_drag); imageTintList = ColorStateList.valueOf(Ui.DIM) },
                     LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(8) })
                 stars += row
-                makeDraggable(row, stars, panel, { menu(row, "Quitar de favoritos" to { Prefs.toggleFavorite(path); render() }) }) { to ->
+                makeDraggable(row, stars, panel, {
+                    menu(row, "Abrir en pestaña nueva" to { closeSidebar(); Browser.addTab(path) },
+                        "Quitar de favoritos" to { Prefs.toggleFavorite(path); render() })
+                }) { to ->
                     Prefs.moveFavorite(path, to)
                     render()
                 }
@@ -1858,16 +1921,11 @@ class MainActivity : Activity() {
         })
         column.addView(Ui.line(this))
 
-        val state = when {
-            waiting == 0 -> "Todo subido"
-            unsent.values.any { it == SyncState.UPLOADING } -> "Subiendo…"
-            waiting == 1 -> "1 archivo sin subir"
-            else -> "$waiting archivos sin subir"
-        }
-        column.addView(Ui.row(this, R.drawable.ic_upload, state) {
+        val state = summary ?: Status.Summary(Status.Look.DONE, 0, "Todo subido")
+        column.addView(Ui.row(this, Ui.icon(state.look), state.text) {
             closeSidebar()
             startActivity(Intent(this, ChangesActivity::class.java))
-        })
+        }.apply { (getChildAt(0) as android.widget.ImageView).imageTintList = ColorStateList.valueOf(Ui.color(state.look)) })
         column.addView(Ui.row(this, R.drawable.ic_settings, "Ajustes") {
             closeSidebar()
             startActivity(Intent(this, SettingsActivity::class.java))
@@ -1925,6 +1983,11 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val DONE_MS = 5_000L
+
+        /** Hasta cuándo se ha contado ya lo subido. Dura lo que el proceso, no la pantalla. */
+        private var told = System.currentTimeMillis()
+        private var tellUntil = 0L
         const val EXTRA_PATH = "path"
         const val EXTRA_FOLDER = "folder"
         private const val BIG_FILE = 50_000_000L

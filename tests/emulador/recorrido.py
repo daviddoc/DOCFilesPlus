@@ -417,6 +417,69 @@ def _():
     sh(f"input swipe {right} {y} {right} {y2 + 10} 1200")
 
 
+@step("favoritos-menu")
+def _():
+    home()
+    tap("Barra lateral")
+    tap("Download", long=True)
+    star, option = find("Download"), find("Quitar de favoritos")
+    ok("el menú sale junto al favorito", star and option and abs(at(star)[1] - at(option)[1]) < 500, str((star, option)))
+    shot("menu-favorito")
+    tap("Abrir en pestaña nueva")
+    ok("se abre en una pestaña nueva", find("DOCFiles-pruebas"))
+    tap("Barra lateral")
+    tap("Cerrar la pestaña", last=True)
+    tap("Download", long=True)
+    tap("Quitar de favoritos")
+    ok("se quita de favoritos", until(lambda: find("Download", wait=1) is None, 5))
+    sh("input keyevent 4")
+    home()
+    tap("Barra lateral")
+    tap("Móvil")
+    tap("Download")
+    tap("Más opciones")
+    tap("Añadir a favoritos")
+
+
+@step("borrar-para-siempre")
+def _():
+    sh(f"mkdir -p {BASE}/fuera/dentro; echo x > {BASE}/fuera/dentro/a.md; echo y > {BASE}/fuera.md")
+    pruebas()
+    tap("fuera", long=True)
+    tap("Borrar", long=True)
+    ok("pregunta antes", find("¿Borrar para siempre?") and exists("fuera/dentro/a.md"))
+    shot("para-siempre")
+    tap("Cancelar")
+    ok("cancelar no borra", exists("fuera/dentro/a.md"))
+    tap("Borrar", long=True)
+    tap("Borrar", last=True)
+    ok("borra la carpeta entera", until(lambda: not exists("fuera")))
+    ok("y nada más", exists("fuera.md"))
+    tap("Barra lateral")
+    tap("Papelera")
+    ok("no pasa por la papelera", find("fuera", wait=3) is None)
+    sh(f"rm {BASE}/fuera.md")
+
+
+@step("ayuda")
+def _():
+    pruebas()
+    tap("Más opciones")
+    tap("Ajustes")
+    tap("Ayuda")
+    ok("enseña los temas", find("Primeros pasos") and find("Pulsaciones largas"))
+    shot("ayuda-temas")
+    tap("Buscar en la ayuda")
+    write("versiones")
+    ok("encuentra el apartado", find("Cuando hay dos versiones"))
+    shot("ayuda-buscar")
+    tap("Cuando hay dos versiones")
+    ok("abre su página por ese apartado", find("Cuando hay dos versiones", wait=20) and find("Editar y subir"))
+    time.sleep(2)
+    sh("input keyevent 4")
+    ok("atrás vuelve a los temas", find("Buscar en la ayuda", part=True) or find("versiones"))
+
+
 @step("renombrar-varios")
 def _():
     pruebas()
@@ -522,7 +585,7 @@ def _():
     tap("Nombre Z-A")
     ok("Z-A", order() == ["viejo.md", "nuevo.md", "hoy.md", "grande.bin", "ayer.txt"], str(order()))
     tap("Ordenar")
-    tap("Agrupar por día")
+    tap("Agrupar esta carpeta por día")
     texts = [x["text"] for x in nodes()]
     ok("agrupa por día", all(g in texts for g in ["Carpetas", "Hoy", "Ayer", "Hace 3 días"]), str(texts))
     shot("agrupado")
@@ -549,7 +612,7 @@ def _():
     shot("iconos-seleccion")
     sh("input keyevent 4")
     pruebas()
-    ok("las demás carpetas siguen como estaban", find("12/", part=True))
+    ok("las demás carpetas siguen como estaban", find("12/", part=True) and find("Hoy", wait=1) is None)
     tap("vistas")
     ok("cada carpeta recuerda la suya", find("Hoy") and find("Seleccionar foto1.png"))
     tap("dentro")
@@ -560,7 +623,7 @@ def _():
     tap("Ordenar")
     tap("Detallada")
     tap("Ordenar")
-    tap("Agrupar por día")
+    tap("Agrupar esta carpeta por día")
     tap("Ordenar")
     tap("Nombre A-Z")
     ok("vuelve a la detallada", find("Hoy", wait=1) is None and find("foto1.png"))
@@ -573,7 +636,7 @@ def _():
     pruebas()
     tap("muchos")
     tap("Ordenar")
-    tap("Agrupar por día")
+    tap("Agrupar esta carpeta por día")
     box = find("Seleccionar: Hoy")
     first = next(x["text"] for x in nodes() if re.fullmatch(r"a\d+.txt", x["text"]))
     name = find(first)
@@ -586,7 +649,7 @@ def _():
     shot("casilla-a-medias")
     sh("input keyevent 4")
     tap("Ordenar")
-    tap("Agrupar por día")
+    tap("Agrupar esta carpeta por día")
     tap("Ordenar")
     tap("Nombre A-Z")
     sh(f"rm -r {BASE}/muchos")
@@ -863,6 +926,48 @@ def _():
     ok("el original tiene lo del ordenador", now.get("remoto.txt") == "del ordenador", str(now))
     ok("la copia tiene lo del movil", any("conflicto" in f and v == "otra vez en el movil" for f, v in now.items()), str(now))
     print("       ", now)
+    home()
+    ok("la cabecera avisa de las dos versiones", find("Hay dos versiones"))
+    server("MiSMB")
+    time.sleep(3)
+    ok("y las dos se marcan en la lista", len([x for x in nodes() if "Hay dos versiones" in x["text"]]) == 2)
+    shot("conflicto-en-la-lista")
+    tap("Hay dos versiones")
+    ok("los cambios ponen delante lo que necesita atención", find("Necesitan tu atención"))
+    shot("cambios")
+    tap("Ver las dos")
+    shot("ver-las-dos")
+    tap("Ya lo he revisado, no avisar más")
+    ok("revisado, pasa a los subidos", until(lambda: find("Necesitan tu atención", wait=1) is None, 8) and find("Subidos"))
+    home()
+    ok("y ya no avisa", find("Hay dos versiones", wait=4) is None)
+
+
+@step("estados")
+def _():
+    """Con el servidor parado, espera; al volver, sube y lo dice."""
+    server("MiSMB")
+    tap("remoto.txt")
+    time.sleep(5)
+    subprocess.run("sudo systemctl stop smbd", shell=True)
+    edit("remoto.txt", "con el servidor parado")
+    sh(f"am start -n {APP}/.MainActivity")
+    ok("dice que el servidor no responde", find("El servidor no responde", part=True, wait=60))
+    time.sleep(1)
+    shot("esperando")
+    tap("El servidor no responde. Se reintentará")
+    ok("está en camino, no como fallo", find("En camino") and find("Necesitan tu atención", wait=1) is None)
+    shot("cambios-esperando")
+    subprocess.run("sudo systemctl start smbd", shell=True)
+    time.sleep(2)
+    tap("Reintentar")
+    ok("reintentar lo sube", until(lambda: host("/srv/smb/remoto.txt") == "con el servidor parado", 60), str(host("/srv/smb/remoto.txt")))
+    time.sleep(2)
+    sh("input keyevent 4")
+    ok("confirma que está subido", find("Subido: remoto.txt", wait=4))
+    shot("subido")
+    time.sleep(6)
+    ok("y la confirmación se va sola", find("Subido: remoto.txt", wait=1) is None)
 
 
 DOCX = """import io,sys,zipfile
@@ -1090,16 +1195,23 @@ def _():
 
 
 class Release(http.server.BaseHTTPRequestHandler):
-    """Hace de GitHub: sirve el .json y el APK, que puede llegar mal o despacio."""
-    build, bad, slow, asked = 6, "", 0, 0
+    """Hace de GitHub: la última versión, su manifiesto y el APK, que puede llegar mal o despacio."""
+    build, bad, slow, asked, draft = 6, "", 0, 0, False
 
     def do_GET(self):
         data = open("app-6.apk", "rb").read()
-        if self.path.endswith(".json"):
+        version = f"99.0.{Release.build}"
+        base, file = f"http://10.0.2.2:8099/v{version}/", f"DOCFilesPlus-{version}-android-arm64.apk"
+        if self.path == "/latest":
             Release.asked += 1
-            data = json.dumps({"plataforma": "android", "version": "1.2", "compilacion": Release.build, "commit": "abcdef1",
-                               "fecha": "", "archivo": "DOCFilesPlus.apk", "tamano": len(data),
-                               "sha256": hashlib.sha256(data).hexdigest()}).encode()
+            data = json.dumps({"tag_name": "v" + version, "draft": False, "prerelease": Release.draft, "published_at": "2026-12-27T10:00:00Z",
+                               "body": "### Mejoras\n\n- **Una cosa** nueva.\n- Otra con `código` y <b>etiqueta</b>.",
+                               "assets": [{"name": file, "size": len(data), "browser_download_url": base + file},
+                                          {"name": "DOCFilesPlus-android-arm64.json", "size": 1, "browser_download_url": base + "DOCFilesPlus-android-arm64.json"}]}).encode()
+        elif self.path.endswith(".json"):
+            data = json.dumps({"version": version, "compilacion": 6, "commit": "abcdef6", "fecha": "", "plataforma": "android", "arquitectura": "arm64",
+                               "canal": "estable", "archivo": file, "tamano": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+                               "tag": "v" + version, "version_code": 99000000 + Release.build * 100}).encode()
         elif Release.bad == "tamaño":
             data = data[:-1000]
         elif Release.bad == "huella":
@@ -1132,22 +1244,23 @@ def _():
             tap("Móvil", last=True)
         tap("Más opciones")
         tap("Ajustes")
-        tap("Buscar actualizaciones")
+        tap("Actualizaciones")
+        if find("Buscar actualizaciones", wait=3):
+            tap("Buscar actualizaciones")
 
     home()
     ok("una compilación local no avisa", find("Descargar", wait=4) is None)
     search()
     ok("una compilación local lo dice", find("Es una compilación local", part=True))
     print(adb("install", "-r", "app-5.apk"))
-    ok("instalada la 5", version().startswith("1.2 · compilación 5 · "), version())
+    ok("instalada la 5", version().startswith("99.0.5 · compilación 5 · abcdef5"), version())
 
     home()
     ok("sin red no molesta", find("Descargar", wait=6) is None)
     search()
     ok("a mano dice que no ha podido", find("No se ha podido comprobar", part=True, wait=20))
     shot("sin-red")
-    tap("Aceptar")
-    ok("Ajustes enseña la versión", find("1.2 · compilación 5", part=True))
+    ok("enseña la versión instalada", find("99.0.5 · compilación 5", part=True))
     shot("version")
 
     web = http.server.ThreadingHTTPServer(("0.0.0.0", 8099), Release)
@@ -1156,22 +1269,28 @@ def _():
     home()
     ok("con la misma no avisa", find("Descargar", wait=5) is None and Release.asked > 0)
     search()
-    ok("a mano dice que es la última", find("Ya tienes la última", part=True))
+    ok("a mano dice que es la última", find("Tienes la última versión (99.0.5)", part=True))
+    Release.build, Release.draft = 6, True
+    home()
+    ok("una versión de prueba no se ofrece", find("Descargar", wait=5) is None)
+    Release.draft = False
 
     Release.build = 6
     home()
-    ok("avisa de la nueva", find("Compilación 6 disponible"))
+    ok("avisa de la nueva", find("Versión 99.0.6 disponible"))
     shot("aviso")
     asked = Release.asked
     sh("input keyevent 3")
     sh(f"am start -n {APP}/.MainActivity")
     time.sleep(3)
     ok("no pregunta más de una vez cada 5 minutos", Release.asked == asked, str(Release.asked - asked))
-    tap("Ocultar hasta la siguiente compilación")
+    tap("Ocultar hasta la siguiente versión")
     home()
     ok("la X la oculta", find("Descargar", wait=5) is None)
     search()
-    ok("a mano sale aunque esté oculta", find("Compilación 6 disponible"))
+    ok("a mano sale aunque esté oculta", find("Versión 99.0.6 disponible"))
+    ok("con su fecha y sus novedades", find("27 de diciembre de 2026", part=True) and find("Una cosa", part=True), str([x["text"] for x in nodes()]))
+    time.sleep(1)
     shot("a-mano")
     sh(f"appops set {APP} REQUEST_INSTALL_PACKAGES default")
     tap("Descargar")
@@ -1246,7 +1365,7 @@ def _():
     tap("Actualizar ya")
     ok("abre el instalador", until(installer, 20), front())
     tap("Update")
-    ok("queda instalada la 6", until(lambda: version().startswith("1.2 · compilación 6"), 60), version())
+    ok("queda instalada la 6", until(lambda: version().startswith("99.0.6 · "), 60), version())
     subprocess.run("sudo systemctl start smbd", shell=True)
     tap("Open", wait=60)
     time.sleep(3)
@@ -1254,6 +1373,181 @@ def _():
     ok("tras actualizar ya no avisa", find("Descargar", wait=5) is None)
     ok("el cambio pendiente se sube después", until(lambda: host("/srv/smb/remoto.txt") == "sin subir aun", 90), str(host("/srv/smb/remoto.txt")))
     ok("no se queda el APK", until(lambda: not downloaded(), 10), downloaded())
+
+
+@step("capturas")
+def _():
+    """Las de la ayuda, con archivos inventados y en español. Solo si se piden: SOLO="capturas"."""
+    if "capturas" not in SOLO:
+        return
+    HOME = "/sdcard/Documents/Trabajo"
+    sh(f"cmd locale set-app-locales {APP} --locales es-ES")
+    sh("settings put global sysui_demo_allowed 1")
+    for c in ["enter", "clock -e hhmm 1000", "battery -e level 100 -e plugged false", "network -e wifi show -e level 4 -e mobile hide", "notifications -e visible false"]:
+        sh(f"am broadcast -a com.android.systemui.demo -e command {c}")
+
+    def take(name, box=None):
+        png = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout
+        image = Image.open(io.BytesIO(png)).convert("RGB")
+        if box:
+            image = image.crop((0, int(image.height * box[0]), image.width, int(image.height * box[1])))
+        image.thumbnail((540, 1200))
+        data = io.BytesIO()
+        image.save(data, "WEBP", quality=78, method=6)
+        text = base64.b64encode(data.getvalue()).decode()
+        for i in range(0, len(text), 4000):
+            print(f"##{name}#{text[i:i + 4000]}", flush=True)
+
+    def put(path, days, size=0, source=None):
+        sh(f"mkdir -p '{os.path.dirname(path)}'")
+        if source:
+            adb("push", source, path)
+        else:
+            sh(f"head -c {size} /dev/urandom > '{path}'")
+        sh(f"touch -d '{(time.strftime('%Y-%m-%d', time.localtime(time.time() - days * 86400)))} 09:30' '{path}'")
+
+    sh(f"rm -rf {HOME} /sdcard/Download/DOCFiles-pruebas; mkdir -p {HOME}")
+    put(f"{HOME}/Acta reunión.docx", 0, source="tests/muestras/acta.docx")
+    put(f"{HOME}/Horario.xlsx", 0, source="tests/muestras/horas.xlsx")
+    put(f"{HOME}/Presentación.pptx", 1, source="tests/muestras/charla.pptx")
+    for name, days, size in [("Presupuesto 2026.pdf", 1, 184000), ("Notas del curso.md", 3, 5200), ("Lista de clase.csv", 9, 2100), ("Vídeo resumen.mp4", 12, 48000000),
+                             ("Fotos excursión/IMG_2041.jpg", 2, 3400000), ("Fotos excursión/IMG_2042.jpg", 2, 3100000), ("Fotos excursión/IMG_2043.jpg", 2, 2900000),
+                             ("Plantillas/Carta.docx", 40, 22000), ("Proyectos/Huerto escolar/Plan.docx", 20, 31000)]:
+        put(f"{HOME}/{name}", days, size)
+    sh(f"cd {HOME}; touch -d '2026-12-20 09:30' 'Fotos excursión' Plantillas Proyectos")
+    sh(f"am force-stop {APP}")
+
+    def folder(*names):
+        home()
+        tap("Barra lateral")
+        tap("Trabajo" if fav else "Móvil", last=not fav)
+        for n in names if fav else ("Documents", "Trabajo", *names):
+            tap(n)
+    fav = False
+    folder()
+    tap("Más opciones")
+    tap("Añadir a favoritos")
+    fav = True
+    folder()
+    take("carpeta")
+    tap("Barra lateral")
+    take("barra-lateral")
+    tap("Trabajo", long=True)
+    take("favorito", (0, .75))
+    home()
+    # Otras carpetas visitadas, para que haya destinos.
+    for f in ["Plantillas", "Proyectos", "Fotos excursión"]:
+        folder(f)
+    folder()
+    tap("Seleccionar Acta reunión.docx")
+    tap("Seleccionar Horario.xlsx")
+    take("seleccion")
+    tap("Copiar", long=True)
+    time.sleep(1)
+    take("copiar-en")
+    sh("input keyevent 4")
+    folder()
+    tap("Filtrar y buscar")
+    write(":doc%s:mes%s")
+    time.sleep(1)
+    take("filtro")
+    folder()
+    tap("Ordenar")
+    time.sleep(1)
+    take("ordenar")
+    tap("Agrupar esta carpeta por día")
+    time.sleep(1)
+    take("agrupada")
+    tap("Ordenar")
+    tap("Agrupar esta carpeta por día")
+    folder("Fotos excursión")
+    tap("Seleccionar todo")
+    tap("Cambiar el nombre")
+    tap("Nombre")
+    tap("Fecha de hoy") if find("Fecha de hoy", wait=2) else None
+    sh("input keyevent 4") if "mInputShown=true" in sh("dumpsys input_method | grep mInputShown") else None
+    time.sleep(1)
+    take("renombrar")
+    folder()
+    tap("Seleccionar Acta reunión.docx")
+    tap("Vista previa")
+    find("Acta <uno>", part=True)
+    time.sleep(1)
+    take("vista-previa", (0, .7))
+    folder()
+    tap("Seleccionar Lista de clase.csv")
+    tap("Borrar", long=True)
+    time.sleep(1)
+    take("borrar")
+    folder()
+    tap("Seleccionar Plantillas")
+    tap("Seleccionar Proyectos")
+    tap("Comprimir", long=True)
+    until(lambda: sh(f"ls {HOME}/*.zip"))
+    folder()
+    tap("Trabajo.zip")
+    time.sleep(1)
+    take("comprimido", (0, 1))
+    # Un servidor, con los estados de las subidas.
+    hostwrite("/srv/smb/Programación.txt", "versión del servidor")
+    hostwrite("/srv/smb/Evaluación.txt", "versión del servidor")
+    subprocess.run("sudo truncate -s 1500M '/srv/smb/Copia de seguridad.tar'; sudo truncate -s 400M '/srv/smb/Vídeos del curso.zip'; sudo chown prueba /srv/smb/*", shell=True, check=True)
+    home()
+    tap("Barra lateral")
+    tap("Añadir conexión")
+    tap("Equipo de la red (SMB o FTP)")
+    time.sleep(1)
+    tap("SMB", last=True)
+    for hint, text in [("Servidor: nombre o dirección", "10.0.2.2/pruebas"), ("Usuario (vacío: invitado)", "prueba"), ("Contraseña", "clave%s1"), ("Nombre en DOCFiles+ (opcional)", "NAS%sde%scasa")]:
+        tap(hint)
+        write(text)
+    sh("input keyevent 4")
+    time.sleep(1)
+    take("conexion")
+    tap("Conectar")
+    find("Evaluación.txt", wait=40)
+    tap("Evaluación.txt")
+    time.sleep(3)
+    print([x["text"] for x in nodes()])
+    if find("Solo una vez", wait=2) or find("Just once", wait=1):
+        tap("Just once", part=True)
+    sh("input keyevent 4")
+    time.sleep(3)
+    hostwrite("/srv/smb/Evaluación.txt", "cambiado en el ordenador")
+    edit("Evaluaci", "cambiado en el movil")
+    sh(f"am start -n {APP}/.MainActivity")
+    find("Hay dos versiones", wait=60)
+    server("NAS de casa")
+    tap("Programación.txt", wait=30)
+    time.sleep(4)
+    sh("input keyevent 4")
+    subprocess.run("sudo systemctl stop smbd", shell=True)
+    edit("Programaci", "sin red")
+    sh(f"am start -n {APP}/.MainActivity")
+    find("El servidor no responde", part=True, wait=60)
+    time.sleep(1)
+    take("esperando")
+    tap("Hay dos versiones")
+    time.sleep(1)
+    take("cambios")
+    tap("Ver las dos")
+    time.sleep(1)
+    take("conflicto")
+    subprocess.run("sudo systemctl start smbd", shell=True)
+    server("NAS de casa")
+    tap("Seleccionar Copia de seguridad.tar", wait=30)
+    tap("Seleccionar Vídeos del curso.zip")
+    tap("Copiar")
+    tap("Barra lateral")
+    tap("Trabajo")
+    tap("Pegar", part=True, long=True)
+    time.sleep(4)
+    tap("Trabajos en marcha")
+    time.sleep(3)
+    subprocess.run("sudo pkill -STOP smbd", shell=True)
+    time.sleep(3)
+    take("avance")
+    subprocess.run("sudo pkill -CONT smbd", shell=True)
 
 
 left = sh(f"find {BASE} -name '.docfiles-parte*'")

@@ -92,7 +92,8 @@ class SettingsActivity : Activity() {
                     .show()
             }
         }
-        row("Buscar actualizaciones", Update.version(this)) { searchUpdate() }
+        row("Ayuda") { startActivity(Intent(this, HelpActivity::class.java)) }
+        row("Actualizaciones", Update.version(this)) { startActivity(Intent(this, UpdatesActivity::class.java)) }
         row("Diagnóstico") { diagnostics() }
         setContentView(ScrollView(this).apply {
             setBackgroundColor(Ui.BACKGROUND)
@@ -164,25 +165,6 @@ class SettingsActivity : Activity() {
             if (read < 0) return out.toByteArray()
             out.write(buffer, 0, read)
             require(out.size() <= limit) { "El archivo es demasiado grande" }
-        }
-    }
-
-    private fun searchUpdate() {
-        android.widget.Toast.makeText(this, "Comprobando…", android.widget.Toast.LENGTH_SHORT).show()
-        Update.search(applicationContext) { problem ->
-            if (isDestroyed) return@search
-            if (problem != null) return@search message("Actualizaciones", problem)
-            // El avance se ve sobre la lista de archivos.
-            if (Update.state != Update.State.FOUND) return@search finish()
-            AlertDialog.Builder(this).setTitle("Compilación ${Update.found?.build} disponible")
-                .setMessage("Tienes la ${Update.version(this)}.\n\nSe instala encima, sin perder conexiones, ajustes ni cambios sin subir.")
-                .setPositiveButton("Descargar") { _, _ ->
-                    Update.download(this)
-                    finish()
-                }
-                .setNeutralButton("En el navegador") { _, _ -> Update.openInBrowser(this) }
-                .setNegativeButton("Ahora no", null)
-                .show()
         }
     }
 

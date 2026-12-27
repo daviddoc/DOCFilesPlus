@@ -37,6 +37,31 @@ object Ui {
     val SELECTED = Color.parseColor("#1F3458")
     val FOLDER = Color.parseColor("#3DAEE9")
     val WARN = Color.parseColor("#FBBF24")
+    val BAD = Color.parseColor("#F87171")
+    val GOOD = Color.parseColor("#4ADE80")
+    val INFO = Color.parseColor("#60A5FA")
+
+    fun icon(look: Status.Look) = when (look) {
+        Status.Look.UPLOADING -> R.drawable.ic_cloud_up
+        Status.Look.WAITING -> R.drawable.ic_cloud_wait
+        Status.Look.DONE -> R.drawable.ic_cloud_ok
+        else -> R.drawable.ic_cloud_alert
+    }
+
+    fun color(look: Status.Look) = when (look) {
+        Status.Look.UPLOADING -> INFO
+        Status.Look.WAITING -> WARN
+        Status.Look.DONE -> GOOD
+        else -> BAD
+    }
+
+    /** El icono del estado delante de un texto. */
+    fun marked(context: Context, look: Status.Look, text: String, size: Int): CharSequence {
+        val icon = context.getDrawable(icon(look))!!.mutate().apply { setTint(color(look)); setBounds(0, 0, dp(context, size), dp(context, size)) }
+        return android.text.SpannableString("\u00a0 $text").apply {
+            setSpan(android.text.style.ImageSpan(icon, if (android.os.Build.VERSION.SDK_INT >= 29) android.text.style.ImageSpan.ALIGN_CENTER else 0), 0, 1, 0)
+        }
+    }
 
     const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -167,6 +192,41 @@ class KindView(context: Context, zoom: Float = 1f) : View(context) {
             letters.textSize = (if (label.length > 3) 9.5f else 11f) * unit
             canvas.drawText(label, x, y + 4 * unit, letters)
         }
+    }
+}
+
+/** Icono de la cabecera con el estado de las subidas y cuántos archivos son. */
+class StateView(context: Context) : View(context) {
+    private var shown: Status.Summary? = null
+    private var icon: android.graphics.drawable.Drawable? = null
+    private val unit = context.resources.displayMetrics.density
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val letters = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.BACKGROUND; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD; textSize = 11f * unit }
+
+    fun show(state: Status.Summary) {
+        if (state == shown) return
+        shown = state
+        icon = context.getDrawable(Ui.icon(state.look))!!.mutate().apply { setTint(Ui.color(state.look)) }
+        fill.color = Ui.color(state.look)
+        contentDescription = state.text
+        tooltipText = state.text
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val x = width / 2f
+        val y = height / 2f
+        val h = (13 * unit).toInt()
+        icon?.setBounds(x.toInt() - h, y.toInt() - h, x.toInt() + h, y.toInt() + h)
+        icon?.draw(canvas)
+        val count = shown?.count ?: 0
+        if (count < 2) return
+        val text = if (count > 99) "99+" else "$count"
+        val half = maxOf(8 * unit, letters.measureText(text) / 2 + 4 * unit)
+        val cx = x + 13 * unit
+        val cy = y - 13 * unit
+        canvas.drawRoundRect(cx - half, cy - 8 * unit, cx + half, cy + 8 * unit, 8 * unit, 8 * unit, fill)
+        canvas.drawText(text, cx, cy + 4 * unit, letters)
     }
 }
 

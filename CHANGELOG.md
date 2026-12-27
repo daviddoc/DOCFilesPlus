@@ -1,0 +1,29 @@
+# Cambios
+
+Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesPlus/releases) con estas mismas notas. Las de la versión en preparación van en «Sin publicar» y, al publicar, pasan a su número.
+
+## [Sin publicar]
+
+### Nuevas funcionalidades
+
+- **Actualizaciones desde la app.** Avisa cuando hay una versión nueva, enseña sus novedades y, si lo pides, la descarga, la comprueba y abre el instalador. Está en Ajustes → Actualizaciones.
+- **Las subidas se ven siempre.** Una nube en la cabecera dice si algo se está subiendo, espera la red o necesita tu atención, y confirma cuando ha terminado. Cada archivo dice el motivo.
+- **Ayuda con capturas** en Ajustes → Ayuda, con buscador, tareas paso a paso y todas las pulsaciones largas.
+- **Borrar para siempre** con una pulsación larga en Borrar, en el móvil. Siempre pregunta antes.
+
+### Mejoras
+
+- **Agrupar por día es de cada carpeta.** Se activa en Ordenar → «Agrupar esta carpeta por día» y las demás siguen con su orden. Si lo tenías activado, vuelve a activarlo en la carpeta que quieras.
+- La pantalla de cambios pone delante lo que necesita tu atención, con el botón útil en cada fila. Un conflicto revisado se puede dar por visto.
+- Los conflictos se marcan también en la lista, en las dos versiones del archivo.
+- Tras actualizarse, la app sigue subiendo lo pendiente sin tener que abrirla.
+- «Abrir en pestaña nueva» al mantener pulsado un favorito o una carpeta del historial.
+- Icono nuevo, también para los iconos de un solo color de Android 13 y posteriores.
+
+### Correcciones de errores
+
+- El menú de un favorito salía arriba del todo en lugar de junto a él.
+
+## [1.2.12] - 2026-12-26
+
+Última versión sin actualizaciones desde la app.

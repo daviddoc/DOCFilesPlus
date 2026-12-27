@@ -22,12 +22,12 @@ import java.util.UUID
 import kotlin.concurrent.thread
 
 /**
- * Actualizaciones. Cada compilación publicada sustituye a la anterior en la release «ultima» de GitHub, con
- * un .json que dice cuál es. Aquí se lee ese .json, se avisa y, solo si se pide, se descarga el APK, se
- * comprueba y se abre el instalador de Android. Todo su estado se toca solo en el hilo principal.
+ * Actualizaciones. Cada versión tiene su release en GitHub, con el APK y un manifiesto. Aquí se mira cuál es la
+ * última, se avisa y, solo si se pide, se descarga el APK, se comprueba y se abre el instalador de Android.
+ * Todo su estado se toca solo en el hilo principal.
  */
 object Update {
-    class Found(val build: Long, val file: String, val size: Long, val sha256: String)
+    class Found(val version: String, val file: String, val url: String, val size: Long, val sha256: String, val date: String, val notes: String)
 
     enum class State { NONE, FOUND, LOADING, READY }
 
@@ -44,7 +44,7 @@ object Update {
     var opens = false
         private set
 
-    var onChange: (() -> Unit)? = null
+    val listeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
 
     private const val EVERY_MS = 5 * 60 * 1000L
     private val main = Handler(Looper.getMainLooper())
@@ -59,15 +59,15 @@ object Update {
     private fun store(context: Context) = context.applicationContext.getSharedPreferences("actualizar", Context.MODE_PRIVATE)
     /** Donde espera el APK comprobado. */
     private fun ready(context: Context) = File(context.cacheDir, "${WorkProvider.SHARE}/actualizacion")
-    private fun base(context: Context) = context.getString(R.string.update_base)
-    private fun changed() { onChange?.invoke() }
+    private fun changed() = listeners.forEach { it() }
 
-    /** «1.2 · compilación 13 · 5615d2a» o «1.2 · compilación local». */
+    /** «1.3.0 · compilación 3 · d37286a» o «1.3.0 · compilación local». */
     fun version(context: Context): String = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
 
-    /** La compilación instalada, o 0 si es local: esas no se actualizan nunca. */
-    private fun installed(context: Context): Long =
-        if ("local" in version(context)) 0 else context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+    fun number(context: Context) = version(context).substringBefore(' ')
+
+    /** Una compilación local no se actualiza nunca. */
+    private fun isLocal(context: Context) = "local" in version(context)
 
     /** Al abrir la app. Si no hay red o GitHub no contesta, no se dice nada. */
     fun check(context: Context) {
@@ -78,7 +78,7 @@ object Update {
             if (state == State.NONE) thread { old.deleteRecursively() }
         }
         if (checking || state == State.LOADING || state == State.READY || checked != 0L && now - checked < EVERY_MS) return
-        look(context) { next, _ -> if (next != null && next.build > store(context).getLong("oculta", 0)) offer(next) }
+        look(context) { next, _ -> if (next != null && next.version != store(context).getString("oculta", null)) offer(next) }
     }
 
     /** A mano. [answer] recibe lo que hay que decir, o null si hay una nueva. */
@@ -86,22 +86,20 @@ object Update {
         if (state == State.LOADING || state == State.READY) return answer(null)
         look(context) { next, problem ->
             if (next != null) offer(next)
-            answer(if (next != null) null else problem ?: "Ya tienes la última compilación.")
+            answer(if (next != null) null else problem ?: "Tienes la última versión (${number(context)}).")
         }
     }
 
     private fun look(context: Context, done: (Found?, String?) -> Unit) {
         val app = context.applicationContext
-        val mine = installed(app)
-        if (mine == 0L) return done(null, "Es una compilación local y no se actualiza.")
+        if (isLocal(app)) return done(null, "Es una compilación local y no se actualiza.")
         checking = true
         checked = SystemClock.elapsedRealtime()
         thread(name = "actualizar") {
             val result = runCatching { read(app) }
             main.post {
                 checking = false
-                val next = result.getOrNull()?.takeIf { it.build > mine }
-                done(next, if (result.isFailure) "No se ha podido comprobar. Mira si hay conexión." else null)
+                done(result.getOrNull(), result.exceptionOrNull()?.let { "No se ha podido comprobar. ${it.message.takeIf { _ -> it is Wrong } ?: "Mira si hay conexión."}" })
             }
         }
     }
@@ -114,9 +112,9 @@ object Update {
         changed()
     }
 
-    /** No vuelve a avisar de esta compilación. Si se estaba descargando, se corta. */
+    /** No vuelve a avisar de esta versión. Si se estaba descargando, se corta. */
     fun hide(context: Context) {
-        found?.let { store(context).edit().putLong("oculta", it.build).apply() }
+        found?.let { store(context).edit().putString("oculta", it.version).apply() }
         if (state == State.LOADING) {
             val id = download
             if (id != 0L) context.getSystemService(DownloadManager::class.java).remove(id)
@@ -136,36 +134,67 @@ object Update {
         apk = null
     }
 
-    private fun read(context: Context): Found {
-        val connection = URL(base(context) + "DOCFilesPlus-android.json").openConnection() as HttpURLConnection
+    /** GitHub ha contestado, pero con algo que no vale. Su mensaje se puede enseñar. */
+    private class Wrong(message: String) : IOException(message)
+
+    private fun load(url: String, limit: Int): String? {
+        val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 15_000
         connection.readTimeout = 15_000
         connection.useCaches = false
+        connection.setRequestProperty("User-Agent", "DOCFilesPlus-Android")
         try {
-            if (connection.responseCode != 200) throw IOException("GitHub ha respondido ${connection.responseCode}")
+            if (connection.responseCode == 404) return null
+            if (connection.responseCode != 200) throw Wrong("GitHub ha respondido ${connection.responseCode}.")
             val out = ByteArrayOutputStream()
             connection.inputStream.use { input ->
                 val buffer = ByteArray(8192)
-                while (out.size() < 64 * 1024) {
+                while (true) {
                     val read = input.read(buffer)
                     if (read < 0) break
                     out.write(buffer, 0, read)
+                    if (out.size() > limit) throw Wrong("La respuesta de GitHub es demasiado grande.")
                 }
             }
-            val o = JSONObject(out.toString("UTF-8"))
-            return Found(o.getLong("compilacion"), o.getString("archivo"), o.getLong("tamano"), o.getString("sha256").lowercase()).also {
-                if (!Regex("[A-Za-z0-9._-]+\\.apk").matches(it.file) || it.size <= 0 || !Regex("[0-9a-f]{64}").matches(it.sha256)) throw IOException("El aviso de GitHub no se entiende")
-            }
+            return out.toString("UTF-8")
         } finally {
             connection.disconnect()
         }
     }
 
-    fun openInBrowser(activity: Activity) = activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(base(activity) + "DOCFilesPlus.apk")))
+    /** La versión nueva, o null si no la hay. */
+    private fun read(context: Context): Found? {
+        val base = context.getString(R.string.update_files)
+        val o = JSONObject(load(context.getString(R.string.update_api), 512 * 1024) ?: return null)
+        val assets = o.getJSONArray("assets").let { list ->
+            (0 until list.length()).map(list::getJSONObject).associate { it.getString("name") to Releases.Asset(it.getString("browser_download_url"), it.getLong("size")) }
+        }
+        val release = Releases.Release(o.getString("tag_name"), o.getBoolean("draft"), o.getBoolean("prerelease"), assets)
+        if (!Releases.isNewer(release, number(context))) return null
+        val card = assets[Releases.MANIFEST]?.url ?: throw Wrong("La versión publicada no tiene archivos para Android.")
+        if (!Releases.isOwn(card, base, release.tag)) throw Wrong("La dirección de descarga no es la de siempre.")
+        val m = JSONObject(load(card, 64 * 1024) ?: throw Wrong("Falta el manifiesto de la versión publicada."))
+        val manifest = Releases.Manifest(
+            m.getString("version"), m.getString("tag"), m.getString("plataforma"), m.getString("arquitectura"),
+            m.getString("archivo"), m.getLong("tamano"), m.getString("sha256").lowercase(), m.getLong("version_code"),
+        )
+        val code = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+        Releases.problem(release, manifest, base, code)?.let { throw Wrong("$it.") }
+        return Found(manifest.version, manifest.file, assets.getValue(manifest.file).url, manifest.size, manifest.sha256,
+            o.optString("published_at"), o.optString("body").take(8000))
+    }
+
+    /** Todas las versiones o, si hay una nueva, la suya. */
+    fun openInBrowser(activity: Activity) = try {
+        activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PAGE + (found?.let { "/tag/v${it.version}" } ?: ""))))
+    } catch (e: ActivityNotFoundException) {
+        android.widget.Toast.makeText(activity, "No hay ningún navegador", android.widget.Toast.LENGTH_LONG).show()
+    }
 
     /** La primera vez Android pide permitir que la app instale otras: se abre esa pantalla y hay que volver a pulsar. */
     fun download(activity: Activity) {
-        if (state != State.FOUND) return
+        val next = found
+        if (state != State.FOUND || next == null) return
         if (!activity.packageManager.canRequestPackageInstalls()) {
             note = "Permite que DOCFiles+ instale apps y vuelve a pulsar «Descargar»"
             changed()
@@ -178,20 +207,14 @@ object Update {
         note = "Conectando…"
         changed()
         thread(name = "actualizar") {
-            val result = runCatching {
-                // Entre el aviso y ahora puede haberse publicado otra, y entonces la huella no sería la misma.
-                val now = read(app)
-                main.post { if (turn == mine) { found = now; changed() } }
-                now to fetch(app, now, mine)
-            }
+            val result = runCatching { fetch(app, next, mine) }
             main.post {
                 if (turn != mine) {
                     // Se ha cancelado mientras tanto.
-                    result.getOrNull()?.second?.parentFile?.deleteRecursively()
+                    result.getOrNull()?.parentFile?.deleteRecursively()
                     return@post
                 }
-                result.onSuccess { (now, file) ->
-                    found = now
+                result.onSuccess { file ->
                     apk = file
                     state = State.READY
                     note = ""
@@ -207,17 +230,17 @@ object Update {
         val manager = app.getSystemService(DownloadManager::class.java)
         val folder = app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: throw IOException("El almacenamiento no está disponible")
         folder.listFiles { file -> file.name.startsWith("DOCFilesPlus-") }?.forEach { it.delete() }
-        val name = "DOCFilesPlus-${next.build}-${System.nanoTime()}.apk"
+        val name = "DOCFilesPlus-${next.version}-${System.nanoTime()}.apk"
         val id = manager.enqueue(
-            DownloadManager.Request(Uri.parse(base(app) + next.file))
-                .setTitle("DOCFiles+, compilación ${next.build}")
+            DownloadManager.Request(Uri.parse(next.url))
+                .setTitle("DOCFiles+ ${next.version}")
                 .setMimeType(MIME)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
                 .setDestinationInExternalFilesDir(app, Environment.DIRECTORY_DOWNLOADS, name),
         )
         main.post { if (turn == mine) download = id else manager.remove(id) }
         try {
-            follow(manager, id, next.size, mine)
+            follow(manager, id, next, mine)
             say(mine, "Comprobando…")
             return verified(app, File(folder, name), next)
         } finally {
@@ -233,7 +256,7 @@ object Update {
         }
     }
 
-    private fun follow(manager: DownloadManager, id: Long, size: Long, mine: Int) {
+    private fun follow(manager: DownloadManager, id: Long, next: Found, mine: Int) {
         while (true) {
             Thread.sleep(400)
             manager.query(DownloadManager.Query().setFilterById(id)).use { c ->
@@ -243,7 +266,7 @@ object Update {
                     DownloadManager.STATUS_FAILED -> throw IOException("No se ha podido descargar. Inténtalo de nuevo.")
                     DownloadManager.STATUS_RUNNING -> {
                         val done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-                        say(mine, "Descargando… ${(done * 100 / size).coerceIn(0, 100)} %")
+                        say(mine, "Descargando la versión ${next.version}… ${(done * 100 / next.size).coerceIn(0, 100)} %")
                     }
                     else -> say(mine, "Esperando la conexión…")
                 }
@@ -276,6 +299,9 @@ object Update {
         }
     }
 
+    /** Volver a abrir el instalador en cuanto se pueda. */
+    fun again() { opens = true }
+
     /** Se le está preguntando a la persona: que no se abra solo. */
     fun waitForAnswer() { opens = false }
 
@@ -296,5 +322,6 @@ object Update {
         changed()
     }
 
+    private const val PAGE = "https://github.com/daviddoc/DOCFilesPlus/releases"
     private const val MIME = "application/vnd.android.package-archive"
 }

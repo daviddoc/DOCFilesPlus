@@ -1,0 +1,269 @@
+# Primeros pasos
+## Lo básico en un minuto
+- **Tocar el nombre** abre: una carpeta, un archivo o un comprimido.
+- **Tocar el icono** selecciona. La barra de abajo cambia y enseña lo que puedes hacer con lo seleccionado.
+- **Mantener pulsado** un botón suele hacer lo mismo más deprisa, o a lo grande. Están todas en «Pulsaciones largas».
+- **Deslizar la lista** a los lados cambia de pestaña. En la primera, hacia la derecha abre la barra lateral.
+- **Tirar de la lista hacia abajo** la actualiza.
+
+@captura carpeta: Una carpeta del móvil
+
+## El permiso para ver el móvil
+La primera vez que abras «Móvil», Android pide permitir el acceso a todos los archivos. Se activa una vez en la pantalla que se abre. Sin él puedes usar OneDrive y los servidores, pero no los archivos del móvil.
+
+## Elegir en qué carpeta se abre la app
+Ve a esa carpeta, toca **⋮** y elige «Abrir la app siempre aquí».
+
+# Moverse
+## Barra lateral
+Se abre con el botón de arriba a la izquierda. De arriba abajo tiene las pestañas, los favoritos o el historial, las conexiones, Aplicaciones, Papelera, el estado de las subidas y Ajustes.
+
+@captura barra-lateral: Barra lateral
+
+## Pestañas
+- **Nueva:** barra lateral → «Pestaña nueva», o mantén pulsada una carpeta de la ruta o un favorito y elige «Abrir en pestaña nueva».
+- **Cambiar:** desliza la lista a los lados o toca la pestaña.
+- **Dónde se ven:** en Ajustes → Pestañas. Pueden ir abajo, arriba o solo en la barra lateral.
+
+## Favoritos e historial
+- **Añadir:** dentro de la carpeta, **⋮** → «Añadir a favoritos».
+- **Quitar o abrir en otra pestaña:** mantenlo pulsado en la barra lateral.
+- **Ordenar:** arrástralo por las rayas de la derecha.
+
+@captura favorito: Menú de un favorito
+
+## La ruta de arriba
+Cada carpeta de la ruta se toca para ir a ella. Si no cabe, se desliza. Mantener pulsada una permite abrirla en otra pestaña, añadirla a favoritos o copiar su ruta.
+
+# Copiar y mover
+## Copiar o mover, paso a paso
+1. Selecciona tocando los iconos.
+2. Toca **Copiar** o **Cortar** en la barra de abajo. Aparece un icono de pegar en la cabecera, con cuántos elementos llevas.
+3. Ve a la carpeta de destino.
+4. **Mantén pulsado** el icono de pegar para pegarlo todo. Si solo lo **tocas**, ves la lista y pegas de uno en uno.
+
+@captura seleccion: Dos archivos seleccionados
+
+## Sin salir de la carpeta
+Mantén pulsado **Copiar** o **Cortar**: sale un menú con tus pestañas y las últimas carpetas. Toca una y se copia ahí, sin moverte de donde estás.
+
+@captura copiar-en: Elegir el destino con una pulsación larga
+
+## Ver el avance, pausar y cancelar
+Mientras se copia, el icono de la cabecera es un cuadrado que se llena con el porcentaje. Tócalo para ver cada archivo, la velocidad y los botones de pausar y cancelar. Puedes seguir usando la app.
+
+@captura avance: Avance de una copia
+
+- Lo que va por la red se para al terminar el archivo en curso.
+- Al cancelar, lo que falta vuelve al icono de pegar.
+- Si Android cierra la app a mitad, al volver te avisa de lo que se quedó sin copiar.
+
+## Si ya hay algo con ese nombre
+Nunca se sobrescribe sin preguntar. Al mover, el original solo se quita cuando la copia está comprobada.
+
+## Deshacer
+Justo después sale «Deshacer» abajo. Más tarde está en **⋮** → «Deshacer: …», para lo último que copiaste, moviste, renombraste o creaste.
+
+# Conexiones
+## OneDrive
+Barra lateral → **OneDrive** → «Conectar». Se abre el navegador para iniciar sesión; al terminar, vuelve a la app. Sirve tu cuenta personal o la de tu organización, si esta lo permite.
+
+## Un NAS, un PC o un servidor (SMB y FTP)
+1. Barra lateral → «Añadir conexión» → «Equipo de la red (SMB o FTP)».
+2. Toca uno de los equipos encontrados o escribe su nombre o dirección.
+3. Pon el usuario y la contraseña. Vacío entra como invitado.
+4. Toca **Conectar**.
+
+@captura conexion: Añadir un servidor
+
+Para carpetas compartidas de Windows o de un NAS se usa **SMB**. En FTP, si el servidor no cifra la conexión, la app te avisa antes de enviar la contraseña.
+
+## Google Drive y kDrive
+Están en «Añadir conexión». Google pide que uses tu propio identificador: es gratis, se hace una vez y la pantalla te lleva por los pasos.
+
+## Cambiar o quitar una conexión
+Mantenla pulsada en la barra lateral. Si la contraseña ha cambiado o la sesión ha caducado, elige «Editar».
+
+# Editar y subir
+## Qué pasa cuando abres un archivo de la nube
+1. La app lo descarga a una copia segura en el móvil.
+2. Lo abres y lo guardas con tu editor de siempre.
+3. La app ve que ha cambiado y lo sube.
+4. Comprueba que lo que ha llegado es lo que enviaste. Solo entonces dice «Subido».
+
+Si se corta la red, cierras la app o se apaga el móvil, el cambio sigue guardado y se sube después.
+
+## La nube de la cabecera
+Solo aparece cuando hay algo que contar. Tócala para ver los archivos.
+
+|Color|Significa|Qué hacer|
+|-|-|-|
+|Azul, con flecha|Se está subiendo|Nada|
+|Naranja, con reloj|Espera la red o al servidor|Nada: se reintenta sola|
+|Roja, con aviso|Ha fallado o hay dos versiones|Tocarla y decidir|
+|Verde, con marca|Todo subido y comprobado|Nada. Se va sola|
+
+@captura esperando: Un cambio que espera al servidor
+
+## La pantalla de cambios
+Pone delante lo que necesita tu atención, después lo que está en camino y al final lo subido. Toca un archivo para abrirlo, ir a su carpeta, guardar una copia o ver los detalles.
+
+@captura cambios: Pantalla de cambios
+
+«Quitar del móvil» borra la copia de trabajo. Si aún no se ha subido, avisa de que perderías los cambios.
+
+## Cuando hay dos versiones
+Pasa si el archivo cambió en otro sitio mientras lo editabas. No se pierde ninguna: el original se queda como estaba y la tuya se guarda al lado, con «conflicto», la fecha y el nombre de tu móvil.
+
+1. Toca la nube roja y después **Ver las dos**.
+2. Abre cada una y compara.
+3. Quédate con la que quieras.
+4. Elige «Ya lo he revisado» para que no avise más.
+
+@captura conflicto: Las dos versiones de un archivo
+
+## Elegir con qué app se abre
+La primera vez, Android pregunta y la app lo recuerda para ese tipo de archivo. Para cambiarlo, selecciona el archivo y elige **⋮** → «Abrir con…».
+
+## Lo que solo se puede leer
+Los HTML de OneDrive y los Word, Excel y PowerPoint antiguos (.doc, .xls, .ppt) se abren para leer, porque OneDrive puede cambiarlos por dentro y no habría forma segura de comprobar la subida.
+
+# Buscar y filtrar
+## Filtrar esta carpeta y buscar en las de dentro
+Toca el embudo y escribe: la lista se reduce al momento. Con **Intro** busca también en las subcarpetas. La **X** lo cierra.
+
+@captura filtro: Filtrar por tipo y fecha
+
+## Datos que se pueden escribir
+Están también como botones encima del teclado. Se combinan entre sí y con el nombre.
+
+|Escribe|Encuentra|
+|-|-|
+|`:hoy` `:ayer`|Lo cambiado ese día|
+|`:7d` `:30d`|Lo de los últimos días|
+|`:semana` `:mes` `:año`|Lo de esta semana, mes o año|
+|`:2026` `:2026-11` `:2026-11-03`|Lo de un año, un mes o un día|
+|`:foto` `:vídeo` `:audio`|Por tipo|
+|`:doc` `:código` `:zip` `:programa`|Por tipo|
+|`>10mb` `<500kb`|Por tamaño|
+|`informes/`|Solo carpetas, con la barra al final|
+
+Por ejemplo, `acta :doc :2026` encuentra los documentos de este año con «acta» en el nombre.
+
+# Ordenar y ver
+## Orden y vista
+El botón de ordenar tiene todos los órdenes y las vistas a un toque: detallada, lista, iconos e iconos grandes. **La vista es de cada carpeta**; el orden es el mismo para todas.
+
+@captura ordenar: Orden, agrupación y vista
+
+## Agrupar por día en una carpeta
+En ese mismo menú, «Agrupar esta carpeta por día» separa lo de hoy, ayer, la semana pasada… **Solo afecta a la carpeta en la que estás**, que pasa a ordenarse por fecha. La casilla de cada grupo lo selecciona entero.
+
+@captura agrupada: Una carpeta agrupada por día
+
+## Fijar arriba
+Selecciona un archivo o una carpeta y elige **⋮** → «Fijar arriba». Se queda al principio de su carpeta, con cualquier orden.
+
+# Crear, renombrar y comprimir
+## Crear archivos y carpetas
+Toca **+** y escribe el nombre. La terminación decide qué se crea:
+
+- `notas.md`, `acta.docx`, `cuentas.xlsx`: un archivo listo para abrirse.
+- `Fotos/`: con la barra al final, una carpeta.
+- `2026/enero/acta.docx`: también crea las carpetas que falten.
+
+Si has copiado un texto o una imagen, el menú permite crear un archivo con ello.
+
+## Cambiar muchos nombres a la vez
+Selecciona varios y toca el lápiz. Puedes buscar y reemplazar, numerar, o insertar y quitar en una posición. Debajo se ve cómo quedará cada nombre antes de aceptar.
+
+@captura renombrar: Cambiar varios nombres
+
+## Comprimir y extraer
+- **Comprimir:** selecciona y toca la caja. Puedes elegir ZIP o 7Z y poner contraseña. Si la **mantienes pulsada**, crea un ZIP sin preguntar nada.
+- **Mirar dentro:** toca un ZIP, 7Z, RAR, TAR o TAR.GZ y se abre como una carpeta.
+- **Sacar solo una parte:** entra, selecciona y toca «Extraer».
+- **Sacarlo todo:** entra y toca «Extraer todo», o selecciónalo y elige **⋮** → «Extraer aquí».
+
+@captura comprimido: Dentro de un ZIP
+
+## Vista previa
+Selecciona un archivo y toca el ojo. Funciona con fotos, PDF, Word, Excel, PowerPoint, Markdown, texto, audio y vídeo. Desliza a los lados para ver el siguiente.
+
+@captura vista-previa: Vista previa de un documento
+
+# Borrar y recuperar
+## Un toque: a la papelera
+**Borrar** manda lo seleccionado a la papelera, con unos segundos para deshacerlo.
+
+- **Móvil:** a la papelera de DOCFiles+. Está en la barra lateral → Papelera, y guarda lo borrado 30 días.
+- **OneDrive, Google Drive y kDrive:** a la papelera del propio servicio. Se recupera desde su web.
+- **SMB y FTP:** no tienen papelera. Pregunta antes y borra para siempre.
+
+## Pulsación larga: para siempre
+En el móvil, mantener pulsado **Borrar** elimina sin pasar por la papelera. Siempre pregunta antes. En las nubes no está disponible, porque ellas deciden qué guardan en su papelera.
+
+@captura borrar: Borrar para siempre
+
+# Flujos completos
+## Editar un Word de OneDrive
+1. Barra lateral → OneDrive y ve a la carpeta.
+2. Toca el nombre del documento. La primera vez, elige Word.
+3. Edita, guarda y vuelve a DOCFiles+.
+4. Cuando la nube se ponga verde, ya está subido.
+
+## Pasar las fotos del móvil al NAS
+1. En el móvil, ve a la carpeta `DCIM/Camera`.
+2. Toca el embudo y elige `:hoy` o `:semana`.
+3. Toca «Seleccionar todo» y después **Copiar**.
+4. Ve al NAS desde la barra lateral.
+5. Mantén pulsado el icono de pegar.
+
+## Encontrar lo que ocupa sitio
+1. Ve a «Móvil» y toca el embudo.
+2. Escribe `>100mb` y pulsa Intro para buscar en todas las carpetas.
+3. Revisa cada archivo y borra lo que no necesites.
+4. Vacía la papelera: hasta entonces sigue ocupando.
+
+## Tener a mano una carpeta de trabajo
+1. Dentro de la carpeta, **⋮** → «Añadir a favoritos».
+2. Si es la que más usas, **⋮** → «Abrir la app siempre aquí».
+3. Para entrar sin abrir antes la app: desde fuera, selecciónala y elige **⋮** → «Añadir a la pantalla de inicio».
+
+# Pulsaciones largas
+## Todas las pulsaciones largas
+|Mantén pulsado|Y pasa esto|
+|-|-|
+|Un nombre|Lo selecciona|
+|Copiar o Cortar|Eliges el destino sin moverte|
+|El icono de pegar|Pega todo aquí|
+|Comprimir|Crea un ZIP sin preguntar|
+|Borrar|Borra para siempre, preguntando. Solo en el móvil|
+|Una carpeta de la ruta|Pestaña nueva, favoritos o copiar la ruta|
+|Una pestaña|Sus opciones|
+|Un favorito|Pestaña nueva o quitarlo. Si arrastras, lo ordenas|
+|Una carpeta del historial|Pestaña nueva, favoritos o borrar el historial|
+|Una conexión|Editarla o quitarla|
+
+# Actualizar y resolver problemas
+## Actualizar la app
+Cuando hay una versión nueva sale una franja sobre la lista. Tócala para ver sus novedades o pulsa «Descargar». También está en Ajustes → Actualizaciones.
+
+- La primera vez, Android pide permitir que DOCFiles+ instale apps. Actívalo, vuelve y pulsa otra vez «Descargar».
+- Se instala encima: no se pierden conexiones, ajustes ni cambios sin subir.
+- Si hay una copia en marcha, espera a que termine.
+
+## La nube naranja no se quita
+Comprueba que hay conexión y que el servidor está encendido. Un NAS de casa no se alcanza desde fuera: el cambio esperará a que vuelvas. No hace falta que hagas nada más.
+
+## Las subidas tardan con la pantalla apagada
+Algunos móviles frenan las apps en segundo plano. En los ajustes de Android, busca DOCFiles+ → Batería y elige «Sin restricciones».
+
+## «No acepta el usuario o la contraseña»
+Mantén pulsada la conexión en la barra lateral, elige «Editar» y escribe la contraseña de nuevo. En OneDrive, Google Drive y kDrive, vuelve a iniciar sesión.
+
+## Llevar los ajustes a otro dispositivo
+Ajustes → «Guardar los ajustes en un archivo» y, en el otro, «Traer los ajustes de un archivo». Lleva favoritos, vistas y orden. Las conexiones y contraseñas no: hay que añadirlas en cada dispositivo.
+
+## Contar un problema
+Ajustes → Diagnóstico → «Copiar». Lleva la versión y los datos del móvil, sin contraseñas ni nombres de tus archivos.

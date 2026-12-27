@@ -222,13 +222,14 @@ object Browser {
 
     private fun order(pins: List<String>): Comparator<RemoteItem> {
         val names = Comparator<RemoteItem> { a, b -> Paths.natural.compare(a.name, b.name) }
-        val by: Comparator<RemoteItem> = when (Prefs.sort) {
+        val sort = Prefs.sortOf(path)
+        val by: Comparator<RemoteItem> = when (sort) {
             Prefs.Sort.NAME -> names
             Prefs.Sort.SIZE -> compareBy { it.size }
             Prefs.Sort.DATE -> compareBy { it.modified }
             Prefs.Sort.TYPE -> compareBy { Paths.extension(it.name) }
         }
-        val chosen = (if (Prefs.ascending) by else by.reversed()).then(names)
+        val chosen = (if (Prefs.isAscending(path)) by else by.reversed()).then(names)
         return Comparator { a, b ->
             val p = pins.indexOf(a.name)
             val q = pins.indexOf(b.name)
@@ -238,7 +239,7 @@ object Browser {
                 q >= 0 -> 1
                 Prefs.foldersFirst && a.isDir != b.isDir -> if (a.isDir) -1 else 1
                 // Con las carpetas delante, van siempre de la A a la Z, salvo si se ordena por nombre al revés.
-                Prefs.foldersFirst && a.isDir && Prefs.sort != Prefs.Sort.NAME -> names.compare(a, b)
+                Prefs.foldersFirst && a.isDir && sort != Prefs.Sort.NAME -> names.compare(a, b)
                 else -> chosen.compare(a, b)
             }
         }
@@ -502,8 +503,11 @@ object Browser {
         }
     }
 
-    private fun removeOne(context: Context, path: String, isDir: Boolean) =
-        guard(context, path, null) { Disks.of(path).remove(Paths.raw(path), isDir) }
+    private fun removeOne(context: Context, path: String, isDir: Boolean, forever: Boolean = false) =
+        guard(context, path, null) {
+            val disk = Disks.of(path)
+            if (forever && disk is LocalDisk) disk.erase(Paths.raw(path)) else disk.remove(Paths.raw(path), isDir)
+        }
 
     /** Pega [which] en [to]. Nunca sobrescribe. Lo que no se llegue a copiar vuelve al icono. */
     fun paste(context: Context, to: String, which: List<Clip> = clips.toList()) {
@@ -1020,6 +1024,15 @@ object Browser {
         changed()
     }
 
+    /** Sin pasar por la papelera ni poder deshacerlo. La pantalla ya ha preguntado. */
+    fun deleteForever(context: Context) {
+        val items = selection?.items?.values?.toList() ?: return
+        val app = context.applicationContext
+        finishDeletion(app)
+        selection = null
+        deleteNow(app, items, forever = true)
+    }
+
     /** Borra ya lo que estaba esperando. Se llama antes de otra operación y al salir de la app. */
     fun finishDeletion(context: Context) {
         val task = deletion ?: return
@@ -1027,13 +1040,13 @@ object Browser {
         task.run()
     }
 
-    private fun deleteNow(context: Context, items: List<RemoteItem>) {
+    private fun deleteNow(context: Context, items: List<RemoteItem>, forever: Boolean = false) {
         deletion = null
         work("Borrando ${count(items.size)}…", {
             val gone = ArrayList<RemoteItem>()
             val problems = ArrayList<String>()
             for (item in items) {
-                runCatching { removeOne(context, item.path, item.isDir) }
+                runCatching { removeOne(context, item.path, item.isDir, forever) }
                     .onSuccess { gone += item }
                     .onFailure { problems += "${item.name}: ${Session.explain(it)}" }
             }

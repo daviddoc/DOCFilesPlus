@@ -46,6 +46,18 @@
             android:label="Cambios" />
 
         <activity
+            android:name=".HelpActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:label="Ayuda" />
+
+        <activity
+            android:name=".UpdatesActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:label="Actualizaciones" />
+
+        <activity
             android:name=".SettingsActivity"
             android:exported="false"
             android:label="Ajustes" />
@@ -90,6 +102,15 @@
         <receiver
             android:name=".EditorChosen"
             android:exported="false" />
+
+        <!-- Tras actualizarse la app, sigue subiendo lo pendiente. -->
+        <receiver
+            android:name=".Updated"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Da al editor elegido acceso solo al archivo que se abre. -->
         <provider

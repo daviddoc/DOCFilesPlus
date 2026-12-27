@@ -1,21 +1,36 @@
-name: Compilar APK
+name: Compilar para Android
 
-# Solo a mano: ningún cambio subido al repositorio genera un APK.
+# A mano compila, pasa las pruebas y deja el APK como artefacto: no publica nada.
+# «Publicar versión» lo llama con la etiqueta, y entonces lo sube a su release, que sigue en borrador.
 on:
   workflow_dispatch:
-
-concurrency:
-  group: publicar
+  workflow_call:
+    inputs:
+      tag:
+        description: Etiqueta que se compila (vX.Y.Z)
+        type: string
+        required: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.sha }}
+
+      # El commit de lo que se compila. GITHUB_SHA sería el de antes del cambio de versión.
+      - name: Datos de la compilación
+        run: |
+          echo "DOC_COMPILACION=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          echo "DOC_COMMIT=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
+          python3 tests/publicar_test.py
 
       - uses: actions/setup-go@v5
         with:
@@ -46,7 +61,7 @@ jobs:
           S=app/src/main/kotlin/es/doc/docfilesplus
           gradle --no-daemon -q :app:pruebasLibs
           L=$(ls app/build/pruebas/*.jar | tr '\n' ':')
-          kotlinc -cp "$L" $S/{WorkStore,Syncer,Office,Paths,LocalDisk,Archives,Rename,Create,Query,ArchiveDisk,Markdown,OfficeView}.kt tests/*.kt -include-runtime -d /tmp/pruebas.jar
+          kotlinc -cp "$L" $S/{WorkStore,Syncer,Office,Paths,LocalDisk,Archives,Rename,Create,Query,ArchiveDisk,Markdown,OfficeView,Status,Releases,Help}.kt tests/*.kt -include-runtime -d /tmp/pruebas.jar
           java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "/tmp/pruebas.jar:$L" SyncerTestKt
 
       - name: Compilar el motor para Android
@@ -61,8 +76,6 @@ jobs:
             -o ../app/libs/engine.aar ./bridge
 
       - name: Compilar la app
-        env:
-          COMPILACION: ${{ github.run_number }}
         run: gradle --no-daemon :app:assembleRelease
 
       - name: Preparar el APK
@@ -74,14 +87,13 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: DOCFilesPlus
+          name: DOCFilesPlus-android-arm64
           path: dist
           retention-days: 14
 
-      # Publicación continua: solo queda la última compilación correcta.
-      - name: Publicar en la release «ultima»
+      - name: Subir a la release en borrador
+        if: inputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          VERSION=$(grep -m1 'val base' app/build.gradle.kts | cut -d'"' -f2)
-          scripts/publicar.sh dist/DOCFilesPlus.apk "$VERSION"
+          TAG: ${{ inputs.tag }}
+        run: python3 scripts/publicar.py subir dist/DOCFilesPlus.apk android arm64 "$TAG"

@@ -426,7 +426,7 @@ class PreviewActivity : Activity() {
     }
 }
 
-private const val STYLE = """
+internal const val STYLE = """
 body{background:#121214;color:#e4e4e7;font:16px/1.5 sans-serif;margin:14px;overflow-wrap:break-word}
 h1{font-size:1.5em}h2{font-size:1.3em}h3{font-size:1.15em}h1,h2,h3,h4,h5,h6{line-height:1.25;margin:1em 0 .4em}
 p{margin:.45em 0}img{max-width:100%;height:auto}hr{border:0;border-top:1px solid #3f3f46}
@@ -438,5 +438,7 @@ th{background:#1c1c1f}.sheet td{white-space:nowrap;font-size:.9em}.sheet td.n{te
 ul,ol{padding-left:1.5em;margin:.4em 0}li.task{list-style:none;margin-left:-1.2em}mark{background:#854d0e;color:#fff}
 .link{color:#60a5fa}.tag{color:#a78bfa}.note{color:#a1a1aa}
 section{border:1px solid #3f3f46;border-radius:8px;padding:12px;margin:0 0 14px;position:relative}.number{position:absolute;right:10px;top:8px;color:#a1a1aa}
+.help h2{margin-top:1.6em;padding-top:.2em}.help h2:first-of-type{margin-top:.2em}.help li{margin:.3em 0}.help table{width:100%;margin:.8em 0}
+figure{margin:1em auto;text-align:center;max-width:290px}figure img{border:1px solid #3f3f46;border-radius:12px}figcaption{color:#a1a1aa;font-size:.88em}
 .svg{background:#fff;padding:8px;text-align:center}.svg img{width:100%}
 """

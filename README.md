@@ -2,7 +2,7 @@
 
 Gestor de archivos para Android con SMB, FTP y OneDrive. Su requisito principal es que ningún cambio se pierda sin aviso.
 
-**Estado: 1.2, OneDrive, Google Drive, kDrive, SMB, FTP y almacenamiento del dispositivo.** Es reciente: pruébala antes con archivos de los que tengas copia.
+**OneDrive, Google Drive, kDrive, SMB, FTP y almacenamiento del dispositivo.** Es reciente: pruébala antes con archivos de los que tengas copia.
 
 ## Qué hace
 
@@ -12,7 +12,7 @@ Gestor de archivos para Android con SMB, FTP y OneDrive. Su requisito principal 
 - Copiar, comprimir y extraer enseñan su avance en ese icono: porcentaje, velocidad y cancelar.
 - Tirar de la lista hacia abajo la actualiza.
 - Vistas detallada, lista e iconos con miniaturas (imágenes, vídeos, audio, PDF y APK del dispositivo). Cada carpeta recuerda la suya.
-- Ordena por nombre, fecha, tamaño o tipo y agrupa por día: hoy, ayer, la semana pasada, el mes pasado…
+- Ordena por nombre, fecha, tamaño o tipo y agrupa por día en las carpetas que elijas: hoy, ayer, la semana pasada, el mes pasado…
 - Filtra al escribir y, con Intro, busca en las subcarpetas. Entiende los mismos datos que DOCFiles: `:hoy`, `:7d`, `:2026-11`, `:foto`, `>10mb`, `<500kb`, `informes/`. Se combinan con el nombre: `acta :doc :2026`.
 - Busca en la red equipos con SMB o FTP. En FTP usa la conexión cifrada si el servidor la ofrece y, si no, avisa.
 - Copia y mueve entre el móvil, sus tarjetas, OneDrive y los servidores. Al mover, el original solo se quita cuando la copia está comprobada.
@@ -21,6 +21,8 @@ Gestor de archivos para Android con SMB, FTP y OneDrive. Su requisito principal 
 - Edita con cualquier app, también Word, Excel y PowerPoint actuales, y recuerda cuál usas para cada tipo.
 - Vista previa sin salir de la app: fotos, PDF, Word, Excel, PowerPoint, Markdown, texto, código, audio y vídeo.
 - Entra en los ZIP, 7Z, RAR, TAR y TAR.GZ como si fueran carpetas, para ver lo que hay o sacar solo una parte.
+- Una nube en la cabecera dice si algo se está subiendo, espera la red, necesita atención o ya está subido.
+- Ayuda con capturas en Ajustes → Ayuda.
 - Pausa y sigue las copias. Lo que va por la red se para al acabar el archivo en curso.
 - Deshace lo último copiado, movido, renombrado o creado, también desde el menú ⋮. Una copia en SMB o FTP, solo en el momento.
 - Crea un archivo con el texto o la imagen del portapapeles.
@@ -57,27 +59,35 @@ Desinstalar la app o borrar sus datos sí elimina lo que no se haya subido.
 | `app/` | App en Kotlin. Solo añade bibliotecas para los comprimidos |
 | `tests/` | Pruebas de subidas y copias con cortes simulados, y recorrido por la app en un emulador |
 
-## Compilar
+## Actualizaciones
 
-En GitHub: **Actions → Compilar APK → Run workflow**. No se compila al subir cambios.
+- **Aviso:** al abrir la app, como mucho cada 5 minutos, se mira cuál es la última versión publicada. Si hay una mayor, sale una franja sobre la lista con «Descargar». La X la oculta hasta la siguiente. Sin red no dice nada, salvo si se busca a mano.
+- **Ajustes → Actualizaciones:** versión instalada (`1.3.0 · compilación 3 · d37286a`), novedades de la nueva, «Buscar actualizaciones» y «Ver las versiones en GitHub». Una «compilación local» no se actualiza nunca.
+- **Descargar:** baja el APK a la carpeta propia de la app, comprueba tamaño y SHA-256 y abre el instalador de Android, que pide confirmarlo. La primera vez hay que permitir que DOCFiles+ instale apps y volver a pulsar «Descargar».
+- Con una copia en marcha, el instalador espera a que acabe. Con cambios sin subir, avisa antes; no se pierden y siguen subiéndose tras actualizar.
+- Nunca se actualiza sin pedirlo. No se ofrecen los borradores ni las versiones de prueba.
 
-Cada compilación correcta reemplaza a la anterior en la publicación [`ultima`](../../releases/tag/ultima), con `scripts/publicar.sh`: sube `DOCFilesPlus.apk` y, después, `DOCFilesPlus-android.json`, que dice su número de compilación, tamaño y SHA-256. No se acumulan versiones. El repositorio tiene que ser público para que la app pueda leerlo. El APK es para ARM64 y Android 10 o posterior, y se instala encima de la versión anterior porque la firma es siempre la misma.
+Cada release lleva `DOCFilesPlus-X.Y.Z-android-arm64.apk` y su manifiesto, `DOCFilesPlus-android-arm64.json`. El repositorio tiene que ser público para que la app pueda leerlos. No hay firma propia de las descargas: la huella detecta las dañadas, no a quien pudiera cambiar la publicación.
 
-La clave de firma está en el repositorio, así que la firma no demuestra quién hizo un APK. Descárgalo solo desde esta página.
+La primera versión con actualizaciones, la 1.3.0, se instala a mano encima de la anterior.
 
-## Actualizar
+## Publicar una versión
 
-- **Versión instalada:** en Ajustes, junto a «Buscar actualizaciones»: `1.2 · compilación 13 · 5615d2a`. Una «compilación local» no se actualiza nunca.
-- **Aviso:** al abrir la app, como mucho cada 5 minutos, se lee el `.json`. Si hay una compilación mayor, sale una franja sobre la lista. La X la oculta hasta la siguiente. Si no hay red, no se dice nada.
-- **Descargar:** baja el APK, comprueba tamaño y SHA-256 y abre el instalador de Android, que pide confirmarlo. La primera vez hay que permitir que DOCFiles+ instale apps y volver a pulsar «Descargar».
-- Con una copia en marcha, el instalador espera a que acabe. Si hay cambios sin subir, avisa antes; no se pierden.
-- También se puede descargar en el navegador, desde «Buscar actualizaciones».
+1. Apunta los cambios en [`CHANGELOG.md`](CHANGELOG.md), en «Sin publicar».
+2. **Actions → Compilar para Android → Run workflow**, y espera a que termine bien. No publica nada.
+3. **Actions → Publicar versión → Run workflow** y elige el tipo: parche (1.3.0 → 1.3.1), menor (→ 1.4.0) o mayor (→ 2.0.0).
+4. El flujo sube la versión, crea la etiqueta y la release en borrador, compila, comprueba los archivos y la publica.
+5. Después, `git pull`: el flujo deja en `main` un commit «Versión X».
 
-La huella viene de la misma página que el APK: detecta descargas dañadas, no a quien pudiera cambiar la publicación.
+Si falla, la release se queda en borrador y ninguna app la ve. Si fue algo pasajero, «Re-run failed jobs». Si fue el código, se arregla en `main` y se publica un parche; la etiqueta no se mueve nunca.
+
+La versión está solo en `version.properties`. El `versionCode` sale de ella: 1.3.0 es 1030000. Se trabaja siempre en `main`, y subir cambios no compila ni publica nada.
+
+El APK es para ARM64 y Android 10 o posterior. La firma es siempre la misma: si cambiara, habría que desinstalar. La clave está en el repositorio, así que la firma no demuestra quién hizo un APK. Descárgalo solo desde [las versiones publicadas](../../releases/latest).
 
 ## Privacidad
 
-- Al abrirse consulta en GitHub si hay una compilación nueva. No envía ningún dato tuyo.
+- Al abrirse consulta en GitHub si hay una versión nueva. No envía ningún dato tuyo.
 - Los permisos de archivos y de ver las aplicaciones instaladas se usan solo dentro de la app.
 - La sesión y las contraseñas de los servidores se guardan solo en el dispositivo, cifradas, y quedan fuera de las copias de seguridad.
 - La app habla directamente con cada servicio. No tiene servidores propios ni estadísticas.

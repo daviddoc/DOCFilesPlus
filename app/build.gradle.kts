@@ -11,15 +11,20 @@ android {
         applicationId = "es.doc.docfilesplus"
         minSdk = 29
         targetSdk = 34
-        // Solo la da el flujo que publica. Sube en cada compilación para que Android la acepte como actualización.
-        // Las demás, también las del emulador, son locales y no se actualizan.
-        val base = "1.2"
-        val build = System.getenv("COMPILACION")?.toIntOrNull()
-        versionCode = build ?: 1
-        versionName = if (build == null) "$base · compilación local"
-        else "$base · compilación $build · ${System.getenv("GITHUB_SHA").orEmpty().take(7)}"
+        // La única fuente es version.properties. El número de compilación y el commit los da el flujo de Android;
+        // sin ellos es una compilación local, que no se actualiza.
+        val version = providers.fileContents(rootProject.layout.projectDirectory.file("version.properties")).asText.get()
+            .let { Regex("(?m)^version=(\\d+)\\.(\\d+)\\.(\\d+)$").find(it)!!.groupValues }
+        val number = version.drop(1).joinToString(".")
+        val (major, minor, patch) = version.drop(1).map { it.toInt() }
+        // Igual que scripts/version.py. Sube en cada versión para que Android la acepte como actualización.
+        versionCode = major * 1_000_000 + minor * 10_000 + patch * 100
+        val build = System.getenv("DOC_COMPILACION")
+        versionName = if (build == null) "$number · compilación local" else "$number · compilación $build · ${System.getenv("DOC_COMMIT")}"
         // Dónde se publica. Las pruebas ponen su propio servidor.
-        resValue("string", "update_base", System.getenv("ACTUALIZAR_DESDE") ?: "https://github.com/daviddoc/DOCFiles-/releases/download/ultima/")
+        val tests = System.getenv("ACTUALIZAR_DESDE")
+        resValue("string", "update_api", tests?.let { it + "latest" } ?: "https://api.github.com/repos/daviddoc/DOCFilesPlus/releases/latest")
+        resValue("string", "update_files", tests ?: "https://github.com/daviddoc/DOCFilesPlus/releases/download/")
         ndk { abiFilters += System.getenv("ABI") ?: "arm64-v8a" }
     }
     signingConfigs {
