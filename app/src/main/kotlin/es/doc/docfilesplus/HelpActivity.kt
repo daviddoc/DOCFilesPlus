@@ -1,6 +1,5 @@
 package es.doc.docfilesplus
 
-import android.app.Activity
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -14,7 +13,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 
 /** Los temas y un buscador; al tocar uno, su página con las capturas. */
-class HelpActivity : Activity() {
+class HelpActivity : Screen() {
     private val help by lazy { Help(assets.open("ayuda/ayuda.md").bufferedReader().readText()) }
     private val shots by lazy { assets.list("ayuda").orEmpty().toSet() }
     private lateinit var stage: FrameLayout
@@ -25,7 +24,6 @@ class HelpActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Prefs.load(this)
         actionBar?.setDisplayHomeAsUpEnabled(true)
         fun dp(n: Int) = Ui.dp(this, n)
         results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(24)) }

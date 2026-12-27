@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- De Breeze Icons, de KDE (LGPL-3.0 o posterior), convertido con scripts/breeze.py: message-rfc822 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:pathData="M10,61 L10,3 L40,3 L54,17 L54,61 L40,61 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="61" android:endX="0" android:endY="3">
+                <item android:offset="0" android:color="#FF22A7F0" />
+                <item android:offset="1" android:color="#FF19B5FE" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M10,4 L40,4 L40,3 L10,3 L10,4 Z" android:fillColor="#69FFFFFF" />
+    <path android:pathData="M10,61 L54,61 L54,60 L10,60 L10,61 Z" android:fillColor="#4B2E3132" />
+    <path android:pathData="M54,17 L40,17 L40,3 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="3" android:endX="0" android:endY="17">
+                <item android:offset="0" android:color="#FFC8E3FE" />
+                <item android:offset="1" android:color="#FFFFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M40,17 L54,17 L54,31 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="40" android:startY="17" android:endX="54" android:endY="31">
+                <item android:offset="0" android:color="#33383E51" />
+                <item android:offset="1" android:color="#00655C6F" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M18,22 L18,44 L46,44 L46,22 Z M19,23 L28,32 L19,41 Z M20.414,23 L43.584,23 L31.998,34.586 Z M45,23 L45,41 L36,32 Z M28.707,32.707 L32,36 L35.293,32.707 L45,42.414 L45,43 L19,43 L19,42.414 Z" android:fillColor="#FFFFFFFF" />
+</vector>

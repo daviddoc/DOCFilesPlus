@@ -115,20 +115,20 @@
 
         <activity
             android:name=".AppsActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:exported="false"
             android:label="Aplicaciones" />
 
         <activity
             android:name=".ServerActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:exported="false"
             android:label="Conexión"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".PreviewActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:exported="false"
             android:label="Vista previa"
             android:theme="@style/BrowserTheme" />
@@ -140,7 +140,7 @@
 
         <activity
             android:name=".RenameActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:exported="false"
             android:label="Cambiar varios nombres"
             android:windowSoftInputMode="adjustResize" />

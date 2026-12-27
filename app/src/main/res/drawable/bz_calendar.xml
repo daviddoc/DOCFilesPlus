@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- De Breeze Icons, de KDE (LGPL-3.0 o posterior), convertido con scripts/breeze.py: text-calendar -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:pathData="M10,61 L10,3 L40,3 L54,17 L54,61 L40,61 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="3" android:endX="0" android:endY="61">
+                <item android:offset="0" android:color="#FF26C281" />
+                <item android:offset="1" android:color="#FF3FC380" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M10,4 L40,4 L40,3 L10,3 L10,4 Z" android:fillColor="#69FFFFFF" />
+    <path android:pathData="M10,61 L54,61 L54,60 L10,60 L10,61 Z" android:fillColor="#4B2E3132" />
+    <path android:pathData="M54,17 L40,17 L40,3 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="3" android:endX="0" android:endY="17">
+                <item android:offset="0" android:color="#FF036B53" />
+                <item android:offset="1" android:color="#FF036B53" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M40,17 L54,17 L54,31 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="40" android:startY="17" android:endX="54" android:endY="31">
+                <item android:offset="0" android:color="#33383E51" />
+                <item android:offset="1" android:color="#00655C6F" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M21,22 L21,44 L43,44 L43,22 L40,22 L40,24 L36,24 L36,22 L28,22 L28,24 L24,24 L24,22 Z M22,26 L42,26 L42,43 L22,43 Z M24,28 L24,32 L28,32 L28,28 Z M30,28 L30,32 L34,32 L34,28 Z M36,28 L36,32 L40,32 L40,28 Z M30,34 L30,38 L34,38 L34,34 Z M36,34 L36,38 L40,38 L40,34 Z" android:fillColor="#FF036B53" />
+</vector>

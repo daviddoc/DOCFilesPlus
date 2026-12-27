@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- De Breeze Icons, de KDE (LGPL-3.0 o posterior), convertido con scripts/breeze.py: video-x-generic -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:pathData="M3,10 L3,54 L61,54 L61,10 L42.545,10 Z" android:fillColor="#FF777777" />
+    <path android:pathData="M3,53 L61,53 L61,54 L3,54 L3,53 Z" android:fillColor="#59000000" />
+    <path android:pathData="M3,10 L61,10 L61,11 L3,11 L3,10 Z" android:fillColor="#66FFFFFF" />
+    <path android:pathData="M32,21 C25.925,21 21,25.925 21,32 C21,38.075 25.925,43 32,43 C38.075,43 43,38.075 43,32 C43,25.925 38.075,21 32,21 M32.145,21.951 C37.667,21.951 42.145,26.428 42.145,31.951 C42.145,37.474 37.667,41.951 32.145,41.951 C26.622,41.951 22.145,37.474 22.145,31.951 C22.145,26.428 26.622,21.951 32.145,21.951" android:fillColor="#BFFFFFFF" />
+    <path android:pathData="M38.38,31.962 L28.38,37.5 L28.38,26.5 Z" android:fillColor="#BFFFFFFF" />
+    <path android:pathData="M55,12 L55,16 L59,16 L59,12 Z M55,18 L55,22 L59,22 L59,18 Z M55,24 L55,28 L59,28 L59,24 Z M55,30 L55,34 L59,34 L59,30 Z M55,36 L55,40 L59,40 L59,36 Z M55,42 L55,46 L59,46 L59,42 Z M55,48 L55,52 L59,52 L59,48 Z" android:fillColor="#BFFFFFFF" />
+    <path android:pathData="M5,12 L5,16 L9,16 L9,12 Z M5,18 L5,22 L9,22 L9,18 Z M5,24 L5,28 L9,28 L9,24 Z M5,30 L5,34 L9,34 L9,30 Z M5,36 L5,40 L9,40 L9,36 Z M5,42 L5,46 L9,46 L9,42 Z M5,48 L5,52 L9,52 L9,48 Z" android:fillColor="#BFFFFFFF" />
+    <path android:pathData="M3,10 L3,54 L61,54 L61,10 L42.545,10 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="-1" android:startY="52.16" android:endX="-1" android:endY="-5.11">
+                <item android:offset="0" android:color="#00FFFFFF" />
+                <item android:offset="1" android:color="#33FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

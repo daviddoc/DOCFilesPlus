@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- De Breeze Icons, de KDE (LGPL-3.0 o posterior), convertido con scripts/breeze.py: folder -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:pathData="M4,6 L4,11 L4,20 L22,20 L26,16 L60,16 L60,11 C60,11 60,11 60,11 L60,11 L60,10 L32,10 L28,6 L4,6 Z" android:fillColor="#54000000" />
+    <path android:pathData="M28,6 L31,11 L33,11 L60,11 L60,10 L33,10 L32,10 L28,6 Z M26,16 L22,20 L3,20 L3,21 L23,21 L26,16 Z" android:fillColor="#33FFFFFF" />
+    <path android:pathData="M3,57 L61,57 L61,58 L3,58 Z M26,16 L22,20 L4,20 L4,19 L20,19 Z" android:fillColor="#33000000" />
+</vector>

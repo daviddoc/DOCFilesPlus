@@ -180,6 +180,13 @@ En ese mismo menú, «Agrupar esta carpeta por día» separa lo de hoy, ayer, la
 
 @captura agrupada: Una carpeta agrupada por día
 
+## Tema, color de las carpetas e iconos
+Están en Ajustes → Aspecto y se cambian por separado.
+
+- **Tema:** oscuro, claro o como el sistema, que cambia con el móvil. Las fotos y los vídeos se ven siempre sobre oscuro.
+- **Color de las carpetas:** azul, azul apagado, gris claro o amarillo. Toca la muestra que quieras.
+- **Iconos de los archivos:** una hoja con la extensión o los de Breeze, con un color y un dibujo por tipo. Con Breeze, Descargas, Documentos, Imágenes, Música y Vídeos llevan su símbolo en la raíz del móvil y de la nube.
+
 ## Fijar arriba
 Selecciona un archivo o una carpeta y elige **⋮** → «Fijar arriba». Se queda al principio de su carpeta, con cualquier orden.
 
@@ -292,7 +299,7 @@ Algunos móviles frenan las apps en segundo plano. En los ajustes de Android, bu
 Mantén pulsada la conexión en la barra lateral, elige «Editar» y escribe la contraseña de nuevo. En OneDrive, Google Drive y kDrive, vuelve a iniciar sesión.
 
 ## Llevar los ajustes a otro dispositivo
-Ajustes → «Guardar los ajustes en un archivo» y, en el otro, «Traer los ajustes de un archivo». Lleva favoritos, vistas y orden. Las conexiones y contraseñas no: hay que añadirlas en cada dispositivo.
+Ajustes → «Guardar los ajustes en un archivo» y, en el otro, «Traer los ajustes de un archivo». Lleva favoritos, vistas, orden y aspecto. Las conexiones y contraseñas no: hay que añadirlas en cada dispositivo.
 
 ## Contar un problema
 Ajustes → Diagnóstico → «Copiar». Lleva la versión y los datos del móvil, sin contraseñas ni nombres de tus archivos.

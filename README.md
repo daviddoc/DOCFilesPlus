@@ -24,6 +24,7 @@ Gestor de archivos para Android con SMB, FTP y OneDrive. Su requisito principal 
 - Vista previa sin salir de la app: fotos, PDF, Word, Excel, PowerPoint, Markdown, texto, código, audio y vídeo.
 - Entra en los ZIP, 7Z, RAR, TAR y TAR.GZ como si fueran carpetas, para ver lo que hay o sacar solo una parte.
 - Una nube en la cabecera dice si algo se está subiendo, espera la red, necesita atención o ya está subido.
+- Tema oscuro, claro o como el sistema, cuatro colores de carpeta e iconos con la extensión o de Breeze, en Ajustes → Aspecto.
 - Ayuda con capturas en Ajustes → Ayuda.
 - Pausa y sigue las copias. Lo que va por la red se para al acabar el archivo en curso.
 - Deshace lo último copiado, movido, renombrado o creado, también desde el menú ⋮. Una copia en SMB o FTP, solo en el momento.
@@ -98,3 +99,5 @@ El APK es para ARM64 y Android 10 o posterior. La firma es siempre la misma: si 
 ## Licencia
 
 MIT. Rclone y las demás bibliotecas conservan sus licencias, incluidas en `THIRD_PARTY.txt`.
+
+Los iconos `bz_*.xml` son de [Breeze Icons](https://github.com/KDE/breeze-icons), de KDE, con licencia LGPL-3.0 o posterior. Se convierten con `scripts/breeze.py`.

@@ -1,6 +1,5 @@
 package es.doc.docfilesplus
 
-import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
@@ -34,7 +33,7 @@ import java.util.concurrent.Executors
 import kotlin.math.abs
 
 /** Ver un archivo sin abrir otra app. Nunca lo cambia. */
-class PreviewActivity : Activity() {
+class PreviewActivity : Screen(bare = true) {
     enum class Kind { PHOTO, PDF, MEDIA, PAGE, TEXT, NONE }
 
     companion object {
@@ -152,6 +151,7 @@ class PreviewActivity : Activity() {
         clear()
         slides = false
         val item = items[index]
+        stage.setBackgroundColor(Ui.BACKGROUND)
         title.text = item.name
         place.text = "${index + 1} de ${items.size}"
         before.visibility = if (items.size > 1) View.VISIBLE else View.GONE
@@ -165,6 +165,12 @@ class PreviewActivity : Activity() {
         val mine = Watch()
         watch = mine
         val kind = kind(item.name)
+        // Las fotos y los vídeos se ven sobre oscuro también con el tema claro.
+        stage.setBackgroundColor(when {
+            kind == Kind.PHOTO || Query.kind(item.name) == "video" -> Look.DARK.background
+            kind == Kind.PDF -> Ui.palette.desk
+            else -> Ui.BACKGROUND
+        })
         worker.execute {
             val made = runCatching {
                 mine.check()
@@ -195,6 +201,7 @@ class PreviewActivity : Activity() {
     }
 
     private fun say(text: String, action: String? = null, run: () -> Unit = {}) {
+        stage.setBackgroundColor(Ui.BACKGROUND)
         stage.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -281,7 +288,7 @@ class PreviewActivity : Activity() {
             else -> Markdown.html(text(file))
         }
         slides = kind == Kind.TEXT || "class=\"wide\"" in body || "<pre" in body
-        return "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>$STYLE</style>" +
+        return "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>${Look.style(STYLE, Ui.palette.light)}</style>" +
             "<body class=\"$ext\">$body"
     }
 

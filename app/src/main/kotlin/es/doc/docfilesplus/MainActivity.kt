@@ -1,7 +1,6 @@
 package es.doc.docfilesplus
 
 import android.Manifest
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -46,7 +45,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 /** Pantalla principal: la carpeta, su barra lateral y la tira de acción rápida. */
-class MainActivity : Activity() {
+class MainActivity : Screen(bare = true) {
     private lateinit var root: FrameLayout
     private lateinit var title: TextView
     private lateinit var subtitle: TextView
@@ -107,7 +106,6 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Prefs.load(this)
         build()
         // Al volver desde las apps recientes llega otra vez la misma orden: ya se atendió.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) readShortcut(intent)
@@ -165,8 +163,20 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
+    /** El móvil ha pasado de claro a oscuro. Con un cuadro abierto se espera a que se cierre, para no perder lo escrito. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (hasWindowFocus()) followTheme()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) followTheme()
+    }
+
     override fun onResume() {
         super.onResume()
+        if (followTheme()) return
         isResumedNow = true
         readWork()
         render()
@@ -287,7 +297,7 @@ class MainActivity : Activity() {
             setPadding(dp(28), dp(28), dp(28), dp(28))
         }
         snackBar = row(52).apply {
-            setBackgroundColor(Color.parseColor("#3F3F46"))
+            setBackgroundColor(Ui.palette.snack)
             setPadding(dp(16), 0, dp(6), 0)
             visibility = View.GONE
             setOnClickListener { visibility = View.GONE }
@@ -1094,7 +1104,7 @@ class MainActivity : Activity() {
             addView(Ui.text(context, "", 13f, Ui.DIM).apply { setPadding(dp(8), 0, 0, 0) }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         }
 
-        private fun divider() = View(this@MainActivity).apply { setBackgroundColor(Color.parseColor("#52525B")) }
+        private fun divider() = View(this@MainActivity).apply { setBackgroundColor(Ui.palette.rule) }
 
         private fun note(item: RemoteItem): CharSequence {
             val mark = marks[item.path]
@@ -1231,7 +1241,7 @@ class MainActivity : Activity() {
             row.name = Ui.text(context, "", 15f).apply { typeface = mono }
             row.note = Ui.text(context, "", 12.5f, Ui.DIM)
             row.size = Ui.text(context, "", 13f, Ui.DIM).apply { typeface = mono; gravity = Gravity.END }
-            row.date = Ui.text(context, "", 12f, Color.parseColor("#7C7C86")).apply { gravity = Gravity.END }
+            row.date = Ui.text(context, "", 12f, Ui.palette.faint).apply { gravity = Gravity.END }
             row.line = divider()
             val names = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL

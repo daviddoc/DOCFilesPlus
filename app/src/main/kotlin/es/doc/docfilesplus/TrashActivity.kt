@@ -1,6 +1,5 @@
 package es.doc.docfilesplus
 
-import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
 import android.text.format.DateUtils
@@ -12,7 +11,7 @@ import android.widget.Toast
 import kotlin.concurrent.thread
 
 /** Lo borrado de este dispositivo. Lo de OneDrive está en su propia papelera, en la web. */
-class TrashActivity : Activity() {
+class TrashActivity : Screen() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         actionBar?.setDisplayHomeAsUpEnabled(true)

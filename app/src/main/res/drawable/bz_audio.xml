@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- De Breeze Icons, de KDE (LGPL-3.0 o posterior), convertido con scripts/breeze.py: audio-x-generic -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:pathData="M61,32 C61,45.255 50.255,56 37,56 C23.745,56 13,45.255 13,32 C13,18.745 23.745,8 37,8 C50.255,8 61,18.745 61,32 Z" android:fillColor="#FFD5D5D5" />
+    <path android:pathData="M5,7 L5,57 L55,57 L55,37 L50.904,37 C48.187,37 46,34.813 46,32.096 L46,31.905 C46,29.188 48.187,27.001 50.904,27.001 L55,27.001 L55,7.001 Z" android:fillColor="#FFAAAAAA" />
+    <path android:pathData="M5,56 L55,56 L55,57 L5,57 L5,56 Z" android:fillColor="#40000000" />
+    <path android:pathData="M5,7 L55,7 L55,8 L5,8 L5,7 Z" android:fillColor="#80FFFFFF" />
+    <path android:pathData="M21,21 L21,37.05 C20.365,36.402 19.483,35.997 18.5,35.997 C16.561,35.997 15,37.558 15,39.497 C15,41.436 16.561,42.997 18.5,42.997 C20.405,42.997 21.937,41.488 21.99,39.597 L22,39.597 L22,25.997 L36,25.997 L36,34.047 C35.365,33.399 34.483,32.994 33.5,32.994 C31.561,32.994 30,34.555 30,36.494 C30,38.433 31.561,39.994 33.5,39.994 C35.439,39.994 37,38.433 37,36.494 L37,20.994 L22,20.994 Z M22,23 L36,23 L36,25 L22,25 Z" android:fillColor="#BFFFFFFF" />
+    <path android:pathData="M5,7 L5,57 L55,57 L55,47.842 C58.859,43.466 60.992,37.835 61,32 C60.989,26.17 58.856,20.543 55,16.17 L55,7 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="-6" android:startY="56" android:endX="-6" android:endY="0">
+                <item android:offset="0" android:color="#00FFFFFF" />
+                <item android:offset="1" android:color="#33FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

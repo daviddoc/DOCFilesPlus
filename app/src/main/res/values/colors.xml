@@ -3,4 +3,7 @@
     <color name="background">#121214</color>
     <color name="surface">#18181B</color>
     <color name="accent">#3B82F6</color>
+    <color name="background_light">#FFFFFF</color>
+    <color name="surface_light">#F1F1F3</color>
+    <color name="accent_light">#2563EB</color>
 </resources>

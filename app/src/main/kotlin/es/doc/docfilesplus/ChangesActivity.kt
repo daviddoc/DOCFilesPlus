@@ -1,6 +1,5 @@
 package es.doc.docfilesplus
 
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -17,14 +16,13 @@ import android.widget.Toast
 import kotlin.concurrent.thread
 
 /** Los archivos editados, con lo que necesita atención delante y lo que se puede hacer con cada uno. */
-class ChangesActivity : Activity() {
+class ChangesActivity : Screen() {
     private var exporting: String? = null
     private lateinit var scroll: ScrollView
     private val refresh = { draw() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Prefs.load(this)
         exporting = savedInstanceState?.getString("exporting")
         actionBar?.setDisplayHomeAsUpEnabled(true)
         scroll = ScrollView(this).apply { setBackgroundColor(Ui.BACKGROUND) }

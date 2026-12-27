@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- De Breeze Icons, de KDE (LGPL-3.0 o posterior), convertido con scripts/breeze.py: application-x-ms-dos-executable -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:pathData="M10,61 L10,3 L40,3 L54,17 L54,61 L40,61 Z" android:fillColor="#FF555555" />
+    <path android:pathData="M10,4 L40,4 L40,3 L10,3 L10,4 Z" android:fillColor="#66FFFFFF" />
+    <path android:pathData="M10,61 L54,61 L54,60 L10,60 L10,61 Z" android:fillColor="#59000000" />
+    <path android:pathData="M54,17 L40,17 L40,3 Z" android:fillColor="#80FFFFFF" />
+    <path android:pathData="M40,17 L54,17 L54,31 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="40" android:startY="17" android:endX="54" android:endY="31">
+                <item android:offset="0" android:color="#66060606" />
+                <item android:offset="1" android:color="#00000000" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M20,24 L20,46 L46,46 L46,24 Z M38,25 C38.552,25 39,25.448 39,26 C39,26.552 38.552,27 38,27 C37.448,27 37,26.552 37,26 C37,25.448 37.448,25 38,25 M41,25 C41.552,25 42,25.448 42,26 C42,26.552 41.552,27 41,27 C40.448,27 40,26.552 40,26 C40,25.448 40.448,25 41,25 M44,25 C44.552,25 45,25.448 45,26 C45,26.552 44.552,27 44,27 C43.448,27 43,26.552 43,26 C43,25.448 43.448,25 44,25 M21,28 L45,28 L45,45 L21,45 Z M27,31 L27,36 L32,36 L32,31 Z M33,31 L33,36 L38,36 L38,31 Z M27,37 L27,42 L32,42 L32,37 Z M33,37 L33,42 L38,42 L38,37 Z" android:fillColor="#FF343434" />
+    <path android:pathData="M19,23 L19,45 L45,45 L45,23 Z M37,24 C37.552,24 38,24.448 38,25 C38,25.552 37.552,26 37,26 C36.448,26 36,25.552 36,25 C36,24.448 36.448,24 37,24 M40,24 C40.552,24 41,24.448 41,25 C41,25.552 40.552,26 40,26 C39.448,26 39,25.552 39,25 C39,24.448 39.448,24 40,24 M43,24 C43.552,24 44,24.448 44,25 C44,25.552 43.552,26 43,26 C42.448,26 42,25.552 42,25 C42,24.448 42.448,24 43,24 M20,27 L44,27 L44,44 L20,44 Z M26,30 L26,35 L31,35 L31,30 Z M32,30 L32,35 L37,35 L37,30 Z M26,36 L26,41 L31,41 L31,36 Z M32,36 L32,41 L37,41 L37,36 Z" android:fillColor="#FFE0E0E0" />
+    <path android:pathData="M10,61 L10,3 L40,3 L54,17 L54,61 L40,61 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="-48" android:startY="60" android:endX="-48" android:endY="4">
+                <item android:offset="0" android:color="#00FFFFFF" />
+                <item android:offset="1" android:color="#33FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

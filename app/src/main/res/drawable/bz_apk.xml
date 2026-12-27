@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- De Breeze Icons, de KDE (LGPL-3.0 o posterior), convertido con scripts/breeze.py: application-vnd.android.package-archive -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:pathData="M7,7 L57,7 L57,57 L7,57 L7,7 Z" android:fillColor="#FF9BD916" />
+    <path android:pathData="M7,56 L57,56 L57,57 L7,57 L7,56 Z" android:fillColor="#40000000" />
+    <path android:pathData="M7,7 L57,7 L57,8 L7,8 L7,7 Z" android:fillColor="#80FFFFFF" />
+    <path android:pathData="M22,35 C19.011,35.001 16.151,36.218 14.078,38.371 L11.354,35.646 C11.259,35.549 11.13,35.494 10.994,35.494 C10.545,35.494 10.324,36.041 10.646,36.354 L13.416,39.123 C11.853,41.074 11,43.5 11,46 L11,53 L33,53 L33,46 C32.996,43.502 32.142,41.079 30.578,39.131 L33.355,36.354 C33.678,36.041 33.457,35.494 33.008,35.494 C32.872,35.494 32.743,35.549 32.648,35.646 L29.916,38.379 C27.846,36.224 24.988,35.004 22,35 Z M22,36 C27.523,36 32,40.477 32,46 L32,52 L12,52 L12,46 C12,40.477 16.477,36 22,36 Z M17.5,41 C16.672,41 16,41.672 16,42.5 C16,43.328 16.672,44 17.5,44 C18.328,44 19,43.328 19,42.5 C19,41.672 18.328,41 17.5,41 Z M26.5,41 C25.672,41 25,41.672 25,42.5 C25,43.328 25.672,44 26.5,44 C27.328,44 28,43.328 28,42.5 C28,41.672 27.328,41 26.5,41 Z" android:fillColor="#BFFFFFFF" />
+    <path android:pathData="M7,7 L57,7 L57,57 L7,57 L7,7 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="32" android:startY="7" android:endX="32" android:endY="57">
+                <item android:offset="0" android:color="#33FFFFFF" />
+                <item android:offset="1" android:color="#00FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M40,8 L40,10 L42,10 L42,8 L40,8 Z M42,10 L42,12 L44,12 L44,10 L42,10 Z M42,12 L40,12 L40,14 L42,14 L42,12 Z M42,14 L42,16 L44,16 L44,14 L42,14 Z M42,16 L40,16 L40,18 L42,18 L42,16 Z M42,18 L42,20 L44,20 L44,18 L42,18 Z M42,20 L40,20 L40,22 L42,22 L42,20 Z M40,23 L40,27 L41,27 L41,31 L43,31 L43,27 L44,27 L44,23 L40,23 Z M41,24 L43,24 L43,26 L41,26 L41,24 Z" android:fillColor="#BFFFFFFF" />
+</vector>

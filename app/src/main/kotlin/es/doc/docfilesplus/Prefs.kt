@@ -76,6 +76,10 @@ object Prefs {
     var textSize = 15
     var tabsPlace = TabsPlace.BOTTOM
 
+    var theme = Look.Theme.DARK
+    var folder = Look.Folder.BLUE
+    var icons = Look.Icons.OWN
+
     /** Cambia con cada modificación, para saber si hay que volver a pintar. */
     var version = 0
         private set
@@ -181,6 +185,7 @@ object Prefs {
         .put("vista", view.name).put("vistas", JSONObject().also { o -> views.forEach { (k, v) -> if (!Disks.isArchive(k)) o.put(k, v.name) } })
         .put("carpetasPrimero", foldersFirst).put("ocultos", showHidden).put("conexiones", showConnections)
         .put("historialEnTira", stripHistory).put("letra", textSize).put("lugarPestanas", tabsPlace.name)
+        .put("tema", theme.name).put("colorCarpetas", folder.name).put("iconos", icons.name)
 
     private fun paths(list: List<String>) = JSONArray(list)
 
@@ -214,6 +219,9 @@ object Prefs {
         val newStart = path(o.optString("inicio", "onedrive:")).takeIf(::known) ?: "onedrive:"
         val newPlace = TabsPlace.valueOf(o.optString("lugarPestanas", TabsPlace.BOTTOM.name))
 
+        theme = Look.Theme.entries.firstOrNull { it.name == o.optString("tema") } ?: Look.Theme.DARK
+        folder = Look.Folder.entries.firstOrNull { it.name == o.optString("colorCarpetas") } ?: Look.Folder.BLUE
+        icons = Look.Icons.entries.firstOrNull { it.name == o.optString("iconos") } ?: Look.Icons.OWN
         startFolder = newStart
         tabs = newTabs
         favorites = newFavorites

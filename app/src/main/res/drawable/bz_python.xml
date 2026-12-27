@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- De Breeze Icons, de KDE (LGPL-3.0 o posterior), convertido con scripts/breeze.py: text-x-python -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:pathData="M10,61 L10,3 L40,3 L54,17 L54,61 L40,61 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="61" android:endX="0" android:endY="3">
+                <item android:offset="0" android:color="#FFF39C12" />
+                <item android:offset="1" android:color="#FFF89406" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M10,4 L40,4 L40,3 L10,3 Z" android:fillColor="#69FFFFFF" />
+    <path android:pathData="M10,61 L54,61 L54,60 L10,60 Z" android:fillColor="#4B2E3132" />
+    <path android:pathData="M54,17 L40,17 L40,3 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="3" android:endX="0" android:endY="17">
+                <item android:offset="0" android:color="#FFFDDDA3" />
+                <item android:offset="1" android:color="#FFFDE3A7" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M40,17 L54,17 L54,31 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="40" android:startY="17" android:endX="54" android:endY="31">
+                <item android:offset="0" android:color="#33383E51" />
+                <item android:offset="1" android:color="#00655C6F" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M30,22 C28.338,22 27,23.338 27,25 L27,27 L32,27 L32,28 L25,28 C22.784,28 21,29.784 21,32 L21,34 C21,36.216 22.784,38 25,38 L25,36 C25,34.159 26.238,32.631 27.926,32.162 C28.073,32.121 28.223,32.09 28.375,32.062 C28.58,32.03 28.786,32 29,32 L36.225,32 C36.702,31.469 37,30.773 37,30 L37,25 C37,23.338 35.662,22 34,22 Z M29,24 C29.554,24 30,24.446 30,25 C30,25.554 29.554,26 29,26 C28.446,26 28,25.554 28,25 C28,24.446 28.446,24 29,24 M39,28 L39,30 C39,31.841 37.762,33.369 36.074,33.838 C35.927,33.879 35.777,33.91 35.625,33.938 C35.42,33.97 35.214,34 35,34 L27.775,34 C27.298,34.531 27,35.227 27,36 L27,41 C27,42.662 28.338,44 30,44 L34,44 C35.662,44 37,42.662 37,41 L37,39 L32,39 L32,38 L39,38 C41.216,38 43,36.216 43,34 L43,32 C43,29.784 41.216,28 39,28 M35,40 C35.554,40 36,40.446 36,41 C36,41.554 35.554,42 35,42 C34.446,42 34,41.554 34,41 C34,40.446 34.446,40 35,40" android:fillColor="#FFFDE3A7" />
+</vector>

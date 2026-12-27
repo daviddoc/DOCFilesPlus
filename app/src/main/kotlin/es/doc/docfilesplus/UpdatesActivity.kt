@@ -1,6 +1,5 @@
 package es.doc.docfilesplus
 
-import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.text.format.Formatter
@@ -15,7 +14,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** La versión instalada, la nueva si la hay, con sus novedades, y el botón para buscarla. */
-class UpdatesActivity : Activity() {
+class UpdatesActivity : Screen() {
     private lateinit var head: TextView
     private lateinit var about: TextView
     private lateinit var main: TextView
@@ -26,7 +25,6 @@ class UpdatesActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Prefs.load(this)
         actionBar?.setDisplayHomeAsUpEnabled(true)
         fun dp(n: Int) = Ui.dp(this, n)
         head = Ui.text(this, "", 18f)

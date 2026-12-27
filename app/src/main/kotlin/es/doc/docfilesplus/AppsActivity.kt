@@ -1,6 +1,5 @@
 package es.doc.docfilesplus
 
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.Intent
@@ -34,7 +33,7 @@ import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 /** Aplicaciones instaladas: abrir, desinstalar y guardar o compartir su APK. */
-class AppsActivity : Activity() {
+class AppsActivity : Screen() {
     private class App(val id: String, val name: String, val version: String, val size: Long, val updated: Long, val system: Boolean, val files: List<File>)
     private enum class Sort(val label: String) { NAME("Nombre"), SIZE("Tamaño"), UPDATED("Últimas actualizadas") }
 

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- De Breeze Icons, de KDE (LGPL-3.0 o posterior), convertido con scripts/breeze.py: application-json -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:pathData="M10,61 L10,3 L40,3 L54,17 L54,61 L40,61 Z" android:fillColor="#FFCF74E0" />
+    <path android:pathData="M10,4 L40,4 L40,3 L10,3 L10,4 Z" android:fillColor="#80FFFFFF" />
+    <path android:pathData="M10,61 L54,61 L54,60 L10,60 L10,61 Z" android:fillColor="#40000000" />
+    <path android:pathData="M54,17 L40,17 L40,3 Z" android:fillColor="#80FFFFFF" />
+    <path android:pathData="M40,17 L54,17 L54,31 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="40" android:startY="17" android:endX="54" android:endY="31">
+                <item android:offset="0" android:color="#1A060606" />
+                <item android:offset="1" android:color="#00000000" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M29,22 C26.784,22 25,23.784 25,26 L25,29 C25,30.662 23.662,32 22,32 L22,33 C24.216,33 26,31.216 26,29 L26,26 C26,24.338 27.338,23 29,23 Z M22,33 L22,34 C23.662,34 25,35.338 25,37 L25,40 C25,42.216 26.784,44 29,44 L29,43 C27.338,43 26,41.662 26,40 L26,37 C26,34.784 24.216,33 22,33 M35,22 L35,23 C36.662,23 38,24.338 38,26 L38,29 C38,31.216 39.784,33 42,33 L42,32 C40.338,32 39,30.662 39,29 L39,26 C39,23.784 37.216,22 35,22 M42,33 C39.784,33 38,34.784 38,37 L38,40 C38,41.662 36.662,43 35,43 L35,44 C37.216,44 39,42.216 39,40 L39,37 C39,35.338 40.338,34 42,34 Z" android:fillColor="#BFFFFFFF" />
+    <path android:pathData="M10,61 L10,3 L40,3 L54,17 L54,61 L40,61 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="-48" android:startY="60" android:endX="-48" android:endY="4">
+                <item android:offset="0" android:color="#00FFFFFF" />
+                <item android:offset="1" android:color="#33FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

@@ -4,6 +4,16 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ## [Sin publicar]
 
+### Nuevas funcionalidades
+
+- **Tema claro.** En Ajustes → Aspecto: oscuro, claro o como el sistema. Al principio sigue oscuro. Las fotos y los vídeos se ven siempre sobre oscuro.
+- **Color de las carpetas** a elegir: azul, azul apagado, gris claro o amarillo.
+- **Iconos de Breeze**, los del escritorio KDE, si los prefieres a la hoja con la extensión. Hay uno para cada tipo de archivo, y Descargas, Documentos, Imágenes, Música y Vídeos llevan su símbolo.
+
+### Mejoras
+
+- Al cambiar un ajuste, la pantalla de Ajustes se queda donde estaba en lugar de volver arriba.
+
 ## [1.4.0] - 2026-12-27
 
 ### Nuevas funcionalidades

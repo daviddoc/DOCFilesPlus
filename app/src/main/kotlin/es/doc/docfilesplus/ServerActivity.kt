@@ -1,6 +1,5 @@
 package es.doc.docfilesplus
 
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -21,7 +20,7 @@ import java.io.IOException
 import kotlin.concurrent.thread
 
 /** Añadir o cambiar una conexión. */
-class ServerActivity : Activity() {
+class ServerActivity : Screen() {
     private var old: Server? = null
     private lateinit var type: RadioGroup
     private lateinit var host: EditText

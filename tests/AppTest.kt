@@ -58,6 +58,39 @@ fun appTests() {
         check(n("😀".repeat(40)).let { Paths.problem(it) == null && it.length <= 60 && !it.last().isHighSurrogate() })
         for (t in listOf("a\u0000b", "C:\\x", "..", " . ", "¿qué?")) check(Paths.problem(n(t)) == null) { t }
     }
+    test("aspecto: se lee bien en los dos temas") {
+        fun light(c: Int): Double = listOf(16 to 0.2126, 8 to 0.7152, 0 to 0.0722).sumOf { (s, w) ->
+            val v = (c shr s and 0xFF) / 255.0
+            w * if (v <= 0.04045) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
+        }
+        fun ratio(a: Int, b: Int) = (maxOf(light(a), light(b)) + 0.05) / (minOf(light(a), light(b)) + 0.05)
+        for (p in listOf(Look.DARK, Look.LIGHT)) {
+            for ((name, back) in listOf("fondo" to p.background, "fila" to p.odd, "barra" to p.surface, "botón" to p.chip, "elegido" to p.selected, "aviso" to p.snack)) {
+                check(ratio(p.text, back) >= 4.5) { "texto sobre $name, claro=${p.light}: ${ratio(p.text, back)}" }
+                if (name != "aviso") check(ratio(p.dim, back) >= 4.5) { "gris sobre $name, claro=${p.light}: ${ratio(p.dim, back)}" }
+                if (name != "aviso") for (c in listOf(p.warn, p.bad, p.good, p.info)) check(ratio(c, back) >= if (p.light) 4.5 else 4.4) { "estado ${Integer.toHexString(c)} sobre $name, claro=${p.light}: ${ratio(c, back)}" }
+            }
+            check(ratio(p.background, p.warn) >= 4.5 && ratio(p.background, p.info) >= 4.5) { "número del estado" }
+            check(ratio(p.border, p.background) >= 3) { "borde de la hoja, claro=${p.light}: ${ratio(p.border, p.background)}" }
+            check(ratio(-1, p.accent) >= if (p.light) 4.5 else 3.5) { "blanco sobre azul" }
+            check(ratio(-1, p.gauge) >= 4.5) { "porcentaje" }
+        }
+        check(ratio(Look.LIGHT.faint, Look.LIGHT.background) >= 4.5)
+        val css = Regex("internal const val STYLE = \"\"\"(.*?)\"\"\"", RegexOption.DOT_MATCHES_ALL).find(File("app/src/main/kotlin/es/doc/docfilesplus/PreviewActivity.kt").readText())!!.groupValues[1]
+        check(Look.style(css, false) == css)
+        val clear = Look.style(css, true)
+        for (old in listOf("#121214", "#e4e4e7", "#1c1c1f", "#3f3f46", "#a1a1aa", "#3b82f6", "#60a5fa", "#a78bfa", "#854d0e")) check(old !in clear) { "queda $old" }
+    }
+    test("iconos: cada tipo tiene su dibujo y las carpetas especiales solo en la raíz") {
+        for ((name, icon) in listOf("Acta.DOCX" to "word", "a.xlsx" to "excel", "a.pptx" to "powerpoint", "a.pdf" to "pdf", "a.md" to "markdown", "a.jpg" to "image", "a.kt" to "java", "copia.tar.gz" to "tar", "x" to "unknown", "a.raro" to "unknown", "app.apk" to "apk"))
+            check(Look.breeze(name) == icon) { "$name: ${Look.breeze(name)}" }
+        val ui = File("app/src/main/kotlin/es/doc/docfilesplus/Ui.kt").readText()
+        for (icon in Look.breezeNames) check(File("app/src/main/res/drawable/bz_$icon.xml").isFile && "\"$icon\" to R.drawable.bz_$icon" in ui) { icon }
+        check(Look.special("movil:Download") == "download" && Look.special("onedrive:Documentos") == "documents" && Look.special("movil:DCIM") == "pictures")
+        check(Look.special("movil:Trabajo/Documentos") == null && Look.special("movil:Trabajo") == null && Look.special("movil:") == null)
+        // Lo que el filtro reconoce como un tipo tiene también su dibujo.
+        for (ext in listOf("jpg", "raw", "mkv", "opus", "zst", "deb", "exe", "go", "toml", "rtf")) check(Look.breeze("a.$ext") != "unknown") { ext }
+    }
     test("ayuda: temas, buscador y capturas") {
         val folder = File("app/src/main/assets/ayuda")
         val help = Help(File(folder, "ayuda.md").readText())

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- De Breeze Icons, de KDE (LGPL-3.0 o posterior), convertido con scripts/breeze.py: application-pdf -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:pathData="M10,3 L10,61 L54,61 L54,3 L40,3 Z" android:fillColor="#FFDA2C2C" />
+    <path android:pathData="M10,60 L54,60 L54,61 L10,61 L10,60 Z" android:fillColor="#40000000" />
+    <path android:pathData="M10,3 L54,3 L54,4 L10,4 L10,3 Z" android:fillColor="#80FFFFFF" />
+    <path android:pathData="M36.251,4.003 C36.251,4.003 36.113,4.212 36.045,4.317 C34.4,6.842 32.876,9.623 31.475,12.658 C29.745,16.471 28.448,20.435 27.583,24.553 C26.652,28.671 26.254,32.446 26.387,35.878 C26.586,39.233 27.217,42.055 28.282,44.343 C29.346,46.631 30.808,48.27 32.671,49.261 C34.534,50.253 36.73,50.442 39.258,49.832 C41.719,49.222 44.215,47.894 46.741,45.831 C47.204,45.453 49.822,42.887 51.621,40.9 C52.955,39.427 53.633,38.399 54,37.992 L54,31.02 C53.778,31.219 53.248,32.183 51.949,33.575 C50.347,35.292 47.924,37.493 47.64,37.71 C45.645,39.159 43.714,39.997 41.851,40.226 C39.922,40.454 38.294,40.073 36.964,39.081 C35.634,38.09 34.602,36.603 33.87,34.62 C33.205,32.637 32.872,30.275 32.872,27.529 C32.872,24.708 33.27,21.656 34.068,18.377 C34.866,15.098 35.998,11.972 37.462,8.998 C38.299,7.252 39.18,5.631 40.104,4.135 C40.132,4.089 40.189,3.998 40.189,3.998 Z" android:fillColor="#CCFFFFFF" />
+    <path android:pathData="M16,4 L17,4 L17,60 L16,60 L16,4 Z" android:fillColor="#40FFFFFF" />
+    <path android:pathData="M17,4 L18,4 L18,60 L17,60 L17,4 Z" android:fillColor="#15000000" />
+    <path android:pathData="M10,3 L10,61 L54,61 L54,3 L40,3 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="-14" android:startY="60" android:endX="-14" android:endY="4">
+                <item android:offset="0" android:color="#00FFFFFF" />
+                <item android:offset="1" android:color="#26FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

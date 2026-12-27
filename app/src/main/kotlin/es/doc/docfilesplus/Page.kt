@@ -10,7 +10,7 @@ import android.webkit.WebViewClient
 /** Texto con formato dentro de la app: sin internet ni acceso a los archivos. */
 object Page {
     fun html(body: String, kind: String = "") =
-        "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>$STYLE</style><body class=\"$kind\">$body"
+        "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>${Look.style(STYLE, Ui.palette.light)}</style><body class=\"$kind\">$body"
 
     /** [at] es el apartado por el que se abre. Solo se usa con textos que van dentro de la app, nunca con archivos de la persona. */
     @SuppressLint("SetJavaScriptEnabled")

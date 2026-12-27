@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- De Breeze Icons, de KDE (LGPL-3.0 o posterior), convertido con scripts/breeze.py: application-x-7z-compressed -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:pathData="M7,7 L57,7 L57,57 L7,57 L7,7 Z" android:fillColor="#FF2E6EA9" />
+    <path android:pathData="M7,56 L57,56 L57,57 L7,57 L7,56 Z" android:fillColor="#40000000" />
+    <path android:pathData="M7,7 L57,7 L57,8 L7,8 L7,7 Z" android:fillColor="#80FFFFFF" />
+    <path android:pathData="M30,8 L30,10 L32,10 L32,8 L30,8 Z M32,10 L32,12 L34,12 L34,10 L32,10 Z M32,12 L30,12 L30,14 L32,14 L32,12 Z M32,14 L32,16 L34,16 L34,14 L32,14 Z M32,16 L30,16 L30,18 L32,18 L32,16 Z M32,18 L32,20 L34,20 L34,18 L32,18 Z M32,20 L30,20 L30,22 L32,22 L32,20 Z M30,23 L30,27 L31,27 L31,31 L33,31 L33,27 L34,27 L34,23 L30,23 Z M31,24 L33,24 L33,26 L31,26 L31,24 Z" android:fillColor="#BFFFFFFF" />
+    <path android:pathData="M7,7 L57,7 L57,57 L7,57 L7,7 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="11" android:startY="56.5" android:endX="11" android:endY="-2.114">
+                <item android:offset="0" android:color="#00FFFFFF" />
+                <item android:offset="1" android:color="#1CFFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

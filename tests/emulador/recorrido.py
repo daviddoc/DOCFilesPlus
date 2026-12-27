@@ -960,6 +960,154 @@ def _():
     tap("Ajustes")
 
 
+@step("aspecto")
+def _():
+    """Todas las pantallas en claro y en oscuro, con los iconos de siempre y con los de Breeze."""
+    D = "/sdcard/Documents/Aspecto"
+    names = ["Acta.docx", "Cuentas.xlsx", "Charla.pptx", "Libro.epub", "Datos.csv", "Informe.pdf", "Notas.md", "texto.txt", "registro.log", "web.html", "estilo.css", "app.js", "datos.json", "feed.xml",
+             "motor.go", "script.sh", "x.py", "Main.kt", "consulta.sql", "base.db", "logo.svg", "video.mp4", "voz.mp3", "copia.zip", "copia.7z", "copia.rar", "copia.tar.gz", "app.apk", "setup.exe", "disco.iso",
+             "letra.ttf", "clave.pem", "agenda.ics", "contacto.vcf", "correo.eml", "peli.torrent", "peli.srt", "sin extension"]
+    sh(f"rm -rf {D}; mkdir -p {D}/Carpeta '{D}/Documentos' /sdcard/Documents/Muchos; cd {D}; touch " + " ".join(f"'{n}'" for n in names))
+    for a, b in [("acta.docx", "Acta.docx"), ("horas.xlsx", "Cuentas.xlsx"), ("charla.pptx", "Charla.pptx")]:
+        adb("push", f"tests/muestras/{a}", f"{D}/{b}")
+    open("/tmp/Notas.md", "w").write("# Título\n\nTexto con **negrita**, `código` y [enlace](https://x.es) #etiqueta\n\n> Una cita\n\n- [ ] tarea\n- ==marca==\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n```\ncódigo\n```\n")
+    adb("push", "/tmp/Notas.md", f"{D}/Notas.md")
+    foto = Image.new("RGB", (600, 400), "#c0392b")
+    foto.paste("#f1c40f", (150, 100, 450, 300))
+    foto.save("/tmp/foto.jpg")
+    foto.save("/tmp/Informe.pdf")
+    adb("push", "/tmp/foto.jpg", f"{D}/foto.jpg")
+    adb("push", "/tmp/Informe.pdf", f"{D}/Informe.pdf")
+    sh("cd /sdcard/Documents/Muchos; for i in $(seq 1 1500); do for e in docx pdf xlsx md; do :; done; touch a$i.docx b$i.pdf; done; mkdir c1 c2 c3")
+
+    def here(*path):
+        home()
+        tap("Barra lateral")
+        tap("Móvil")
+        for p in path:
+            tap(p)
+
+    def look(theme=None, color=None, icons=None):
+        home()
+        tap("Barra lateral")
+        tap("Ajustes")
+        for _ in range(3):
+            sh("input swipe 500 1500 500 500 300")
+        time.sleep(1)
+        if color:
+            tap(color, part=True)
+        if icons:
+            tap("Iconos de los archivos")
+            tap(icons, part=True)
+        if theme:
+            tap("Tema")
+            tap(theme)
+        time.sleep(1)
+
+    def pixel(x, y):
+        png = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout
+        return Image.open(io.BytesIO(png)).convert("RGB").getpixel((x, y))
+
+    def smooth(name):
+        """Tirones al recorrer 3000 archivos."""
+        here("Documents", "Muchos")
+        sh("input swipe 500 1600 500 400 100")
+        time.sleep(1)
+        sh(f"dumpsys gfxinfo {APP} reset")
+        for _ in range(12):
+            sh("input swipe 500 1600 500 300 90")
+        text = sh(f"dumpsys gfxinfo {APP}")
+        print("fluidez", name, [l.strip() for l in text.splitlines() if re.search("Total frames|Janky frames:|50th|90th|95th", l)][:5], flush=True)
+
+    smooth("con la extensión")
+    look("Claro")
+    ok("los ajustes se vuelven claros al momento", min(pixel(20, 1200)) > 230, str(pixel(20, 1200)))
+    ok("y la pantalla se queda donde estaba", find("Tema"))
+    shot("claro-ajustes")
+    tap("Tema")
+    shot("claro-dialogo")
+    tap("Cancelar")
+    sh("input keyevent 4")
+    time.sleep(2)
+    ok("la lista también, sin cerrar la app", min(pixel(20, 1200)) > 230, str(pixel(20, 1200)))
+    here("Documents", "Aspecto")
+    shot("claro-extension")
+    tap("Seleccionar Acta.docx")
+    tap("Seleccionar Carpeta")
+    shot("claro-seleccion")
+    tap("Más opciones", last=True)
+    shot("claro-menu")
+    here("Documents", "Aspecto")
+    tap("Barra lateral")
+    shot("claro-barra")
+    here("Documents", "Aspecto")
+    tap("Orden", part=True)
+    shot("claro-orden")
+    here("Documents", "Aspecto")
+    for name in ["Notas.md", "Acta.docx", "Informe.pdf", "foto.jpg"]:
+        here("Documents", "Aspecto")
+        tap("Seleccionar " + name) if find("Seleccionar " + name, wait=2) else (tap("Filtrar", part=True), write(name[:4]), tap("Seleccionar " + name))
+        tap("Más opciones", last=True)
+        tap("Vista previa")
+        time.sleep(4)
+        shot("claro-previa-" + name.split(".")[0])
+    for name in ["Aplicaciones", "Papelera", "Añadir conexión", "Subidas y cambios"]:
+        home()
+        tap("Barra lateral")
+        try:
+            tap(name, part=True, wait=5)
+            time.sleep(2)
+            shot("claro-" + name.split()[0])
+        except RuntimeError as e:
+            print("sin", name, str(e)[:300])
+    for name in ["Ayuda", "Actualizaciones"]:
+        look()
+        for _ in range(2):
+            sh("input swipe 500 1500 500 500 300")
+        tap(name)
+        time.sleep(2)
+        shot("claro-" + name)
+    tap("Navegar hacia arriba", part=True) if find("Navegar hacia arriba", wait=1) else None
+
+    look(icons="Breeze")
+    shot("claro-ajustes-breeze")
+    ok("se reconoce la licencia de Breeze", find("LGPL", part=True))
+    here("Documents", "Aspecto")
+    shot("claro-breeze")
+    sh("input swipe 500 1600 500 300 200")
+    sh("input swipe 500 1600 500 300 200")
+    time.sleep(1)
+    shot("claro-breeze-2")
+    here()
+    shot("claro-breeze-raiz")
+    look(color="Amarillo")
+    here("Documents", "Aspecto")
+    tap("Orden", part=True)
+    tap("Iconos")
+    time.sleep(1)
+    shot("claro-breeze-iconos-amarillo")
+    look("Oscuro", color="Gris")
+    here("Documents", "Aspecto")
+    shot("oscuro-breeze-iconos-gris")
+    here()
+    shot("oscuro-breeze-raiz-gris")
+    look(color="Azul apagado")
+    here()
+    shot("oscuro-breeze-raiz-apagado")
+    smooth("Breeze")
+    look("Como el sistema", color="Azul", icons="Con la ext")
+    here("Documents", "Aspecto")
+    for night, dark in [("yes", True), ("no", False), ("yes", True)]:
+        sh(f"cmd uimode night {night}")
+        time.sleep(4)
+        p = pixel(20, 1700)
+        ok(f"sigue al sistema: noche {night}", (max(p) < 60) == dark, str(p))
+        ok("sin salir de la carpeta", find("Documents", part=True))
+    sh("cmd uimode night no")
+    look("Oscuro")
+    sh("rm -rf /sdcard/Documents/Aspecto /sdcard/Documents/Muchos")
+
+
 @step("renombrar-por-posicion")
 def _():
     sh(f"mkdir -p {BASE}/pos; echo 1 > {BASE}/pos/IMG_2026.txt; echo 2 > {BASE}/pos/IMG_2027.txt")

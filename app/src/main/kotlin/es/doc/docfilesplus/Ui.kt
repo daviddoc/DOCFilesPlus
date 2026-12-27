@@ -24,22 +24,24 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import kotlin.math.abs
 
-/** Colores de DOCFiles de escritorio y piezas pequeñas que se repiten. */
+/** Colores del tema elegido y piezas pequeñas que se repiten. */
 object Ui {
-    val BACKGROUND = Color.parseColor("#121214")
-    val SURFACE = Color.parseColor("#18181B")
-    val LINE = Color.parseColor("#27272A")
-    val ODD = Color.parseColor("#1C1C1F")
-    val CHIP = Color.parseColor("#2C2C31")
-    val TEXT = Color.parseColor("#E4E4E7")
-    val DIM = Color.parseColor("#A1A1AA")
-    val ACCENT = Color.parseColor("#3B82F6")
-    val SELECTED = Color.parseColor("#1F3458")
-    val FOLDER = Color.parseColor("#3DAEE9")
-    val WARN = Color.parseColor("#FBBF24")
-    val BAD = Color.parseColor("#F87171")
-    val GOOD = Color.parseColor("#4ADE80")
-    val INFO = Color.parseColor("#60A5FA")
+    /** La del tema elegido. La cambia [Screen] al crear una pantalla. */
+    var palette = Look.DARK
+    val BACKGROUND get() = palette.background
+    val SURFACE get() = palette.surface
+    val LINE get() = palette.line
+    val ODD get() = palette.odd
+    val CHIP get() = palette.chip
+    val TEXT get() = palette.text
+    val DIM get() = palette.dim
+    val ACCENT get() = palette.accent
+    val SELECTED get() = palette.selected
+    val WARN get() = palette.warn
+    val BAD get() = palette.bad
+    val GOOD get() = palette.good
+    val INFO get() = palette.info
+    val FOLDER get() = Prefs.folder.color(palette.light)
 
     fun icon(look: Status.Look) = when (look) {
         Status.Look.UPLOADING -> R.drawable.ic_cloud_up
@@ -71,7 +73,7 @@ object Ui {
     fun ripple(color: Int, radius: Float = 0f): RippleDrawable {
         val shape = GradientDrawable().apply { setColor(color); cornerRadius = radius }
         val mask = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = radius }
-        return RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), if (color == 0) null else shape, mask)
+        return RippleDrawable(ColorStateList.valueOf(if (palette.light) 0x24000000 else 0x40FFFFFF), if (color == 0) null else shape, mask)
     }
 
     fun button(context: Context, icon: Int, label: String, action: (View) -> Unit) = ImageButton(context).apply {
@@ -144,18 +146,21 @@ object Ui {
     }
 }
 
-/** Icono de cada elemento: carpeta, hoja con su extensión o marca de selección. */
-class KindView(context: Context, zoom: Float = 1f) : View(context) {
+/** Icono de cada elemento: carpeta, hoja con su extensión o dibujo de Breeze, o marca de selección. */
+class KindView(context: Context, private val zoom: Float = 1f) : View(context) {
     private var isDir = false
     private var checked = false
     private var label = ""
-    private val folder = context.getDrawable(R.drawable.ic_folder)!!.mutate().apply { setTint(Ui.FOLDER) }
+    /** Dibujo de Breeze; vacío, los de siempre. */
+    private var drawing = ""
+    private var tint = 0
+    private val folder = context.getDrawable(R.drawable.ic_folder)!!.mutate()
     private val check = context.getDrawable(R.drawable.ic_check)!!.mutate().apply { setTint(Color.WHITE) }
     private val unit = context.resources.displayMetrics.density * zoom
     private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.5f * unit
-        color = Color.parseColor("#71717A")
+        color = Ui.palette.border
     }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.ACCENT }
     private val letters = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -169,8 +174,24 @@ class KindView(context: Context, zoom: Float = 1f) : View(context) {
         isDir = item.isDir
         checked = selected
         label = Paths.extension(item.name).take(4)
+        drawing = if (Prefs.icons == Look.Icons.OWN) "" else if (isDir) Look.special(item.path) ?: Breeze.FOLDER else Look.breeze(item.name)
+        paint(Ui.FOLDER)
         contentDescription = "${if (selected) "Quitar de la selección" else "Seleccionar"} ${item.name}"
         invalidate()
+    }
+
+    /** Una carpeta de muestra, para elegir el color. */
+    fun sample(color: Int) {
+        isDir = true
+        drawing = if (Prefs.icons == Look.Icons.OWN) "" else Breeze.FOLDER
+        paint(color)
+        invalidate()
+    }
+
+    private fun paint(color: Int) {
+        if (color == tint) return
+        tint = color
+        folder.setTint(color)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -184,6 +205,9 @@ class KindView(context: Context, zoom: Float = 1f) : View(context) {
         if (checked) {
             canvas.drawCircle(x, y, 16 * unit, fill)
             place(11f, check)
+        } else if (drawing.isNotEmpty()) {
+            val h = (20 * unit).toInt()
+            Breeze.get(context, drawing, h * 2, if (isDir) tint else 0)?.let { canvas.drawBitmap(it, (x.toInt() - h).toFloat(), (y.toInt() - h).toFloat(), null) }
         } else if (isDir) {
             place(17f, folder)
         } else {
@@ -193,6 +217,55 @@ class KindView(context: Context, zoom: Float = 1f) : View(context) {
             canvas.drawText(label, x, y + 4 * unit, letters)
         }
     }
+}
+
+/** Los iconos de Breeze ya dibujados a su tamaño: cada uno se pinta una vez y desplazar la lista no cuesta más que antes. */
+object Breeze {
+    const val FOLDER = "folder"
+
+    private val ready = object : android.util.LruCache<String, android.graphics.Bitmap>(12 shl 20) {
+        override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.byteCount
+    }
+
+    /** [color] es el de la carpeta; 0 si es un archivo. */
+    fun get(context: Context, name: String, size: Int, color: Int): android.graphics.Bitmap? {
+        if (size <= 0) return null
+        val key = "$name $size $color"
+        ready.get(key)?.let { return it }
+        val made = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(made)
+        fun draw(id: Int, tint: Int = 0) = context.getDrawable(id)!!.mutate().run {
+            if (tint != 0) setTint(tint)
+            setBounds(0, 0, size, size)
+            draw(canvas)
+        }
+        if (color == 0) {
+            draw(FILES[name] ?: R.drawable.bz_unknown)
+        } else {
+            draw(R.drawable.bz_folder, color)
+            draw(R.drawable.bz_folder_shade)
+            MARKS[name]?.let { draw(it) }
+        }
+        ready.put(key, made)
+        return made
+    }
+
+    private val MARKS = mapOf(
+        "download" to R.drawable.bz_folder_download, "documents" to R.drawable.bz_folder_documents, "pictures" to R.drawable.bz_folder_pictures,
+        "music" to R.drawable.bz_folder_music, "videos" to R.drawable.bz_folder_videos,
+    )
+    private val FILES = mapOf(
+        "word" to R.drawable.bz_word, "excel" to R.drawable.bz_excel, "powerpoint" to R.drawable.bz_powerpoint, "pdf" to R.drawable.bz_pdf,
+        "text" to R.drawable.bz_text, "log" to R.drawable.bz_log, "markdown" to R.drawable.bz_markdown, "csv" to R.drawable.bz_csv,
+        "book" to R.drawable.bz_book, "html" to R.drawable.bz_html, "css" to R.drawable.bz_css, "javascript" to R.drawable.bz_javascript,
+        "json" to R.drawable.bz_json, "xml" to R.drawable.bz_xml, "script" to R.drawable.bz_script, "shell" to R.drawable.bz_shell,
+        "python" to R.drawable.bz_python, "java" to R.drawable.bz_java, "sql" to R.drawable.bz_sql, "database" to R.drawable.bz_database,
+        "image" to R.drawable.bz_image, "svg" to R.drawable.bz_svg, "video" to R.drawable.bz_video, "audio" to R.drawable.bz_audio,
+        "zip" to R.drawable.bz_zip, "sevenzip" to R.drawable.bz_sevenzip, "rar" to R.drawable.bz_rar, "tar" to R.drawable.bz_tar,
+        "apk" to R.drawable.bz_apk, "windows" to R.drawable.bz_windows, "disk" to R.drawable.bz_disk, "font" to R.drawable.bz_font,
+        "key" to R.drawable.bz_key, "calendar" to R.drawable.bz_calendar, "contact" to R.drawable.bz_contact, "mail" to R.drawable.bz_mail,
+        "torrent" to R.drawable.bz_torrent, "subtitles" to R.drawable.bz_subtitles, "unknown" to R.drawable.bz_unknown,
+    )
 }
 
 /** Icono de la cabecera con el estado de las subidas y cuántos archivos son. */
@@ -237,7 +310,7 @@ class ClipView(context: Context) : View(context) {
     private val unit = context.resources.displayMetrics.density
     private val icon = context.getDrawable(R.drawable.ic_paste)!!.mutate().apply { setTint(Ui.TEXT) }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.ACCENT }
-    private val back = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.CHIP }
+    private val back = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.palette.gauge }
     private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.6f * unit; color = Ui.ACCENT }
     private val letters = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
     private val box = RectF()

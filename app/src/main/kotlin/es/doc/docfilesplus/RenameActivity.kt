@@ -1,6 +1,5 @@
 package es.doc.docfilesplus
 
-import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
 import android.text.Editable
@@ -18,7 +17,7 @@ import android.widget.ListView
 import android.widget.TextView
 
 /** Renombrado masivo: arriba se escribe la regla y debajo se ve cómo quedará cada nombre. */
-class RenameActivity : Activity() {
+class RenameActivity : Screen() {
     private lateinit var find: EditText
     private lateinit var replace: EditText
     private lateinit var regex: CheckBox

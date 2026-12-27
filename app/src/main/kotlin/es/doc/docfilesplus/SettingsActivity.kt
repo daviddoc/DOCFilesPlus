@@ -1,6 +1,5 @@
 package es.doc.docfilesplus
 
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -8,6 +7,8 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.Debug
+import android.view.Gravity
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
@@ -15,10 +16,9 @@ import java.io.File
 import java.time.LocalDate
 import kotlin.concurrent.thread
 
-class SettingsActivity : Activity() {
+class SettingsActivity : Screen() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Prefs.load(this)
         actionBar?.setDisplayHomeAsUpEnabled(true)
         draw()
     }
@@ -29,6 +29,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun draw() {
+        val before = screen?.scrollY ?: 0
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun row(title: String, note: String = "", action: () -> Unit) = column.addView(Ui.row(this, 0, title, note, action = action))
         fun switch(title: String, on: Boolean, set: (Boolean) -> Unit) = row(title, if (on) "Sí" else "No") {
@@ -66,6 +67,8 @@ class SettingsActivity : Activity() {
         }
         column.addView(Ui.line(this))
 
+        look(column)
+
         row("Guardar los ajustes en un archivo") {
             @Suppress("DEPRECATION")
             startActivityForResult(
@@ -99,10 +102,68 @@ class SettingsActivity : Activity() {
         row("Ayuda") { startActivity(Intent(this, HelpActivity::class.java)) }
         row("Actualizaciones", Update.version(this)) { startActivity(Intent(this, UpdatesActivity::class.java)) }
         row("Diagnóstico") { diagnostics() }
-        setContentView(ScrollView(this).apply {
+        screen = ScrollView(this).apply {
             setBackgroundColor(Ui.BACKGROUND)
             addView(column)
+            // Al cambiar un ajuste, la pantalla se queda donde estaba.
+            if (before > 0) addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+                override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                    removeOnLayoutChangeListener(this)
+                    scrollTo(0, before)
+                }
+            })
+        }
+        setContentView(screen)
+    }
+
+    private var screen: ScrollView? = null
+
+    /** Tema, color de las carpetas e iconos: cada uno por su lado. */
+    private fun look(column: LinearLayout) {
+        fun dp(n: Int) = Ui.dp(this, n)
+        column.addView(Ui.text(this, "Aspecto", 14f, Ui.DIM).apply { setPadding(dp(16), dp(10), dp(16), dp(2)) })
+        column.addView(Ui.row(this, 0, "Tema", Prefs.theme.label) {
+            val options = Look.Theme.entries
+            choose("Tema", options.map { it.label }, Prefs.theme.ordinal) { Prefs.theme = options[it] }
         })
+        column.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(60)
+            setPadding(dp(16), dp(4), dp(8), dp(4))
+            addView(Ui.text(context, "Color de las carpetas", 16f), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+            for (option in Look.Folder.entries) {
+                val on = option == Prefs.folder
+                addView(KindView(context).apply {
+                    sample(option.color(Ui.palette.light))
+                    contentDescription = option.label + if (on) ", elegido" else ""
+                    tooltipText = option.label
+                    background = Ui.ripple(if (on) Ui.SELECTED else 0, dp(10).toFloat())
+                    setOnClickListener {
+                        Prefs.folder = option
+                        Prefs.save()
+                        draw()
+                    }
+                }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(3) })
+            }
+        })
+        column.addView(Ui.row(this, 0, "Iconos de los archivos", Prefs.icons.label) {
+            val options = Look.Icons.entries
+            choose("Iconos de los archivos", listOf("Con la extensión, como hasta ahora", "Breeze, los del escritorio KDE"), Prefs.icons.ordinal) { Prefs.icons = options[it] }
+        })
+        if (Prefs.icons == Look.Icons.BREEZE) {
+            column.addView(LinearLayout(this).apply {
+                setPadding(dp(8), 0, dp(8), 0)
+                for (name in listOf("Descargas", "a.docx", "a.xlsx", "a.pdf", "a.md", "a.jpg", "a.zip")) {
+                    addView(KindView(context, 0.9f).apply {
+                        show(RemoteItem(name, "movil:$name", '.' !in name, 0, ""), false)
+                        contentDescription = null
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }, LinearLayout.LayoutParams(0, dp(44), 1f))
+                }
+            })
+            column.addView(Ui.text(this, "Breeze Icons, de KDE. Licencia LGPL-3.0 o posterior.", 13f, Ui.DIM).apply { setPadding(dp(16), dp(4), dp(16), dp(4)) })
+        }
+        column.addView(Ui.line(this))
     }
 
     private fun place(place: Prefs.TabsPlace) = when (place) {
@@ -117,7 +178,7 @@ class SettingsActivity : Activity() {
                 set(which)
                 Prefs.save()
                 dialog.dismiss()
-                draw()
+                if (!followTheme()) draw()
             }
             .setNegativeButton("Cancelar", null)
             .show()
@@ -152,7 +213,7 @@ class SettingsActivity : Activity() {
                     } else {
                         Prefs.import(json)
                         Browser.start(again = true)
-                        if (!isDestroyed) draw()
+                        if (!isDestroyed && !followTheme()) draw()
                         "Ajustes cambiados"
                     }
                 }.getOrElse { "No se ha podido: ${it.message}" }
