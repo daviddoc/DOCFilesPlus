@@ -4,6 +4,8 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ## [Sin publicar]
 
+## [1.5.0] - 2026-12-27
+
 ### Nuevas funcionalidades
 
 - **Tema claro.** En Ajustes → Aspecto: oscuro, claro o como el sistema. Al principio sigue oscuro. Las fotos y los vídeos se ven siempre sobre oscuro.
