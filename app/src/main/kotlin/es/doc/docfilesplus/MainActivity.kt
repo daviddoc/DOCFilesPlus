@@ -60,6 +60,9 @@ class MainActivity : Screen(bare = true) {
     private lateinit var snackBar: LinearLayout
     private lateinit var crumbs: HorizontalScrollView
     private lateinit var clipButton: ClipView
+    private lateinit var unzipButton: ClipView
+    /** El icono, el de extraer o el de pegar, para el que se está buscando otra carpeta. */
+    private var aiming: Boolean? = null
     private lateinit var stateButton: StateView
     private var panel: Panel? = null
     private var dragging = false
@@ -244,14 +247,16 @@ class MainActivity : Screen(bare = true) {
                 if (right - left != oldRight - oldLeft) v.post { crumbs.fullScroll(View.FOCUS_RIGHT) }
             }
         }
-        clipButton = ClipView(this).apply {
+        fun clips(unzip: Boolean) = ClipView(this, unzip).apply {
             background = Ui.ripple(0, dp(24).toFloat())
-            setOnClickListener { togglePanel(Panel.Kind.CLIPS) }
+            setOnClickListener { togglePanel(Panel.kind(unzip)) }
             setOnLongClickListener {
-                if (Browser.clips.isNotEmpty() && isReady(Browser.path)) Browser.paste(this@MainActivity, Browser.path) else togglePanel(Panel.Kind.CLIPS)
+                if (Browser.waiting(unzip).isNotEmpty() && isReady(Browser.path)) Browser.paste(this@MainActivity, Browser.path, Browser.waiting(unzip)) else togglePanel(Panel.kind(unzip))
                 true
             }
         }
+        clipButton = clips(false)
+        unzipButton = clips(true)
         stateButton = StateView(this).apply {
             background = Ui.ripple(0, dp(24).toFloat())
             visibility = View.GONE
@@ -270,6 +275,7 @@ class MainActivity : Screen(bare = true) {
             }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
             addView(cancelButton, LinearLayout.LayoutParams(Ui.WRAP, dp(40)))
             addView(stateButton, LinearLayout.LayoutParams(dp(48), dp(52)))
+            addView(unzipButton, LinearLayout.LayoutParams(dp(52), dp(52)))
             addView(clipButton, LinearLayout.LayoutParams(dp(52), dp(52)))
             addView(upButton, LinearLayout.LayoutParams(dp(46), dp(52)))
         }
@@ -418,6 +424,10 @@ class MainActivity : Screen(bare = true) {
             Browser.alert = null
             show(heading, text)
         }
+        Browser.saved?.takeIf { isResumedNow }?.let {
+            Browser.saved = null
+            showSaved(this, it) { }
+        }
         Browser.clash?.let {
             Browser.clash = null
             showClash(it)
@@ -500,14 +510,19 @@ class MainActivity : Screen(bare = true) {
     // ---------- copiar y pegar ----------
 
     private fun renderClips() {
-        clipButton.show(Browser.clips.size, Browser.percent)
-        clipButton.visibility = if (Browser.clips.isEmpty() && Browser.moving.isEmpty()) View.GONE else View.VISIBLE
+        for ((unzip, button) in listOf(true to unzipButton, false to clipButton)) {
+            val waiting = Browser.waiting(unzip).size
+            val percent = Browser.percent(unzip)
+            if (waiting == 0 && aiming == unzip) aiming = null
+            button.show(waiting, percent, aiming == unzip)
+            button.visibility = if (waiting == 0 && percent == null) View.GONE else View.VISIBLE
+            if (waiting == 0 && percent == null && panel?.kind == Panel.kind(unzip)) return closePanel()
+        }
         val open = panel ?: return
-        if (open.kind == Panel.Kind.CLIPS && Browser.clips.isEmpty() && Browser.moving.isEmpty()) return closePanel()
         fillPanel(open)
     }
 
-    private fun togglePanel(kind: Panel.Kind, added: List<Browser.Clip> = emptyList()) {
+    private fun togglePanel(kind: Panel.Kind, favorites: Boolean = false) {
         if (panel != null) return closePanel()
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(6), 0, dp(8)) }
         val scroll = object : ScrollView(this) {
@@ -520,7 +535,7 @@ class MainActivity : Screen(bare = true) {
             isClickable = true
             addView(body)
         }
-        val top = kind == Panel.Kind.CLIPS
+        val top = kind != Panel.Kind.ORDER
         val shade = FrameLayout(this).apply {
             setBackgroundColor(0x88000000.toInt())
             setOnClickListener { closePanel() }
@@ -529,7 +544,7 @@ class MainActivity : Screen(bare = true) {
             })
         }
         root.addView(shade)
-        panel = Panel(kind, shade, body, added).also(::fillPanel)
+        panel = Panel(kind, shade, body, favorites).also(::fillPanel)
         shade.alpha = 0f
         shade.animate().alpha(1f).setDuration(110).start()
     }
@@ -629,43 +644,19 @@ class MainActivity : Screen(bare = true) {
 
         if (open.kind == Panel.Kind.ORDER) return fillOrder(body)
 
-        if (open.kind == Panel.Kind.PLACES) {
-            if (!redraw(body, "lugares")) return
-            fun places(label: String, icon: Int, paths: List<String>) {
-                if (paths.isEmpty()) return
-                heading(label)
-                for (path in paths) {
-                    entry(icon, Disks.label(path), Disks.show(path), {
-                        closePanel()
-                        Browser.paste(this, path, open.added)
-                    }, Ui.button(this, R.drawable.ic_enter, "Ir a ${Disks.label(path)} sin pegar") {
-                        closePanel()
-                        val index = Browser.tabs.indexOfFirst { it.path == path }
-                        if (index >= 0) Browser.show(index) else Browser.go(path)
-                    })
-                }
-            }
-            val unzip = open.added.all { it.unzip }
-            // Lo que no viene de esta carpeta también se puede dejar en ella.
-            val free = open.added.all { Paths.parent(it.item.path) != Browser.path }
-            heading(if (unzip) "Toca una carpeta para extraer ahí «${open.added[0].item.name}»" else if (open.added.all { it.move }) "Toca una carpeta para mover ahí ${Browser.count(open.added.size)}" else "Toca una carpeta para copiar ahí ${Browser.count(open.added.size)}")
-            places("Pestañas", R.drawable.ic_tab, Browser.tabs.map { it.path }.distinct().filter { (free && isReady(it) || it != Browser.path) && !Disks.isArchive(it) })
-            places("Historial", R.drawable.ic_history, Browser.recent())
-            if (free) {
-                places("Favoritos", R.drawable.ic_star, Prefs.favorites.filter { path -> isReady(path) && path !in Browser.recent() && Browser.tabs.none { it.path == path } })
-                heading("¿En otra? Ve a ella y mantén pulsado el icono de pegar.")
-            }
-            return
-        }
-
-        val moving = Browser.moving.toList()
-        val clips = Browser.clips.toList()
-        if (redraw(body, listOf(moving, clips, Browser.paused))) {
+        val unzip = open.kind == Panel.Kind.UNZIP
+        val moving = Browser.moving.filter { it.kind.zips == unzip }
+        val clips = Browser.waiting(unzip)
+        val here = Browser.path
+        val tabs = Browser.tabs.map { it.path }.distinct().filter { it != here && !Disks.isArchive(it) }
+        val recent = Browser.recent()
+        if (redraw(body, listOf(moving, clips, Browser.paused, here, tabs, recent))) {
             body.removeAllViews()
             open.live.clear()
+            open.total = null
             if (moving.isNotEmpty()) {
                 open.total = heading("")
-                for (row in moving.take(MAX_ROWS)) {
+                for (row in moving) {
                     val icon = when (row.kind) {
                         Browser.Kind.COPY -> R.drawable.ic_copy
                         Browser.Kind.MOVE -> R.drawable.ic_cut
@@ -680,44 +671,73 @@ class MainActivity : Screen(bare = true) {
                     texts.addView(line, LinearLayout.LayoutParams(Ui.MATCH, dp(6)).apply { marginEnd = dp(12); topMargin = dp(3) })
                     open.live[row] = note to line
                 }
-                if (moving.size > MAX_ROWS) heading("y ${moving.size - MAX_ROWS} más")
                 body.addView(LinearLayout(this).apply {
                     setPadding(dp(14), dp(6), dp(6), dp(6))
                     val paused = Browser.paused
                     addView(Ui.chip(context, if (paused) "Seguir" else "Pausar", if (paused) R.drawable.ic_play else R.drawable.ic_pause, Ui.SURFACE) { Browser.pauseMoving(!paused) })
-                    addView(Ui.chip(context, "Cancelar", R.drawable.ic_close, Ui.SURFACE) { Browser.cancelMoving() })
+                    addView(Ui.chip(context, "Cancelar", R.drawable.ic_close, Ui.SURFACE) { Browser.cancelMoving(unzip) })
                 })
             }
             if (clips.isNotEmpty()) {
                 if (moving.isNotEmpty()) body.addView(Ui.line(this))
-                heading(if (clips.all { it.unzip }) "Toca para extraerlo en «${Disks.label(Browser.path)}»" else "Toca uno para pegarlo en «${Disks.label(Browser.path)}»")
-                for (clip in clips.take(MAX_ROWS)) {
+                heading(if (unzip) "Extraer ${Browser.files(clips.size)}" else (if (clips.all { it.move }) "Mover " else if (clips.none { it.move }) "Copiar " else "Pegar ") + Browser.count(clips.size))
+                // Dentro de un comprimido no se puede dejar nada.
+                if (!Disks.isArchive(here)) {
+                    body.addView(Ui.chip(this, "${if (unzip) "Extraer" else "Pegar"} aquí: ${Disks.label(here)}", 0, Ui.ACCENT) {
+                        if (isReady(Browser.path)) {
+                            closePanel()
+                            Browser.paste(this, Browser.path, clips)
+                        }
+                    }.apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(Ui.MATCH, dp(48)).apply { setMargins(dp(14), dp(4), dp(14), dp(8)) })
+                }
+                body.addView(LinearLayout(this).apply {
+                    setPadding(dp(14), 0, dp(6), dp(4))
+                    addView(Ui.chip(context, "En otra carpeta", R.drawable.ic_enter, Ui.SURFACE) {
+                        closePanel()
+                        aiming = unzip
+                        Browser.snack = Browser.Snack("Ve a la carpeta y mantén pulsado el icono azul de arriba", null)
+                        render()
+                    })
+                    addView(Ui.chip(context, "Vaciar", R.drawable.ic_delete, Ui.SURFACE) { Browser.dropClips(clips) })
+                })
+                for (clip in clips) {
                     entry(if (clip.unzip) R.drawable.ic_unzip else if (clip.move) R.drawable.ic_cut else R.drawable.ic_copy, clip.item.name, Disks.show(Paths.parent(clip.item.path)), {
                         if (isReady(Browser.path)) Browser.paste(this, Browser.path, listOf(clip))
                     }, Ui.button(this, R.drawable.ic_close, "Quitar ${clip.item.name}") { Browser.dropClips(listOf(clip)) })
                 }
-                if (clips.size > MAX_ROWS) heading("y ${clips.size - MAX_ROWS} más")
-                body.addView(LinearLayout(this).apply {
-                    setPadding(dp(14), dp(8), dp(6), dp(4))
-                    addView(Ui.chip(context, if (clips.all { it.unzip }) "Extraer aquí" else "Pegar todo aquí", 0, Ui.ACCENT) {
-                        if (isReady(Browser.path)) Browser.paste(this@MainActivity, Browser.path)
-                    })
-                    addView(Ui.chip(context, "Vaciar", R.drawable.ic_delete, Ui.SURFACE) { Browser.dropClips(clips) })
-                })
+                fun places(label: String, icon: Int, paths: List<String>) {
+                    if (paths.isEmpty()) return
+                    heading(label)
+                    for (path in paths) {
+                        entry(icon, Disks.label(path), Disks.show(path), {
+                            closePanel()
+                            Browser.paste(this, path, clips)
+                        }, Ui.button(this, R.drawable.ic_enter, "Ir a ${Disks.label(path)} sin ${if (unzip) "extraer" else "pegar"}") {
+                            closePanel()
+                            val index = Browser.tabs.indexOfFirst { it.path == path }
+                            if (index >= 0) Browser.show(index) else Browser.go(path)
+                        })
+                    }
+                }
+                body.addView(Ui.line(this))
+                places("Pestañas", R.drawable.ic_tab, tabs)
+                places("Historial", R.drawable.ic_history, recent)
+                if (open.favorites) places("Favoritos", R.drawable.ic_star, Prefs.favorites.filter { isReady(it) && it != here && it !in recent && it !in tabs })
             }
         }
         // El avance se escribe encima, sin rehacer las filas.
         if (moving.isNotEmpty()) {
-            val rest = Browser.left ?: 0
+            val rest = Browser.left(unzip)
             val speed = Browser.speed
-            open.total?.write(if (Browser.paused) "${Browser.percent} %   ·   " + (if (Browser.waiting) "En pausa" else "Se parará al acabar el archivo en curso") else listOfNotNull(
-                "${Browser.percent} %",
+            open.total?.write(if (Browser.paused) "${Browser.percent(unzip)} %   ·   " + (if (Browser.waiting) "En pausa" else "Se parará al acabar el archivo en curso") else listOfNotNull(
+                "${Browser.percent(unzip)} %",
                 if (speed > 0) "${speed(speed)}" else null,
                 if (speed > 0 && rest > 0) "quedan ${duration(rest / speed)}" else null,
             ).joinToString("   ·   "))
             for ((row, views) in open.live) {
                 views.second.progress = row.percent
                 views.first.write(when {
+                    row.from < 0 && unzip -> "En espera"
                     row.total < 0 -> "Calculando el tamaño…"
                     row.from < 0 -> "En espera, ${size(row.total)}"
                     row.total == 0L -> "En marcha"
@@ -738,7 +758,7 @@ class MainActivity : Screen(bare = true) {
     private fun clipSelection(move: Boolean, choose: Boolean) {
         val added = Browser.clip(move)
         if (added.isEmpty()) return
-        if (choose) togglePanel(Panel.Kind.PLACES, added)
+        if (choose) togglePanel(Panel.Kind.PASTE)
         else {
             Browser.snack = Browser.Snack("${if (move) "Cortado" else "Copiado"}: ${Browser.count(added.size)}. Mantén pulsado el icono de arriba para pegar", null)
             render()
@@ -798,6 +818,11 @@ class MainActivity : Screen(bare = true) {
             shownPath = tab.path
             val (first, top) = tab.scroll[tab.path] ?: (0 to 0)
             list.setSelectionFromTop(first, top)
+        }
+        Browser.reveal?.let { wanted ->
+            val at = adapter.positionOf(wanted)
+            if (at >= 0) list.setSelectionFromTop(at, dp(60))
+            if (at >= 0 || Paths.parent(wanted) != Browser.path) Browser.reveal = null
         }
 
         val message: Pair<String, Pair<String, () -> Unit>?>? = when {
@@ -1046,6 +1071,8 @@ class MainActivity : Screen(bare = true) {
             }
             return made
         }
+
+        fun positionOf(path: String) = lines.indexOfFirst { line -> line.title == null && line.items.any { it.path == path } }
 
         override fun getCount() = lines.size
         override fun getItem(position: Int) = lines[position]
@@ -1422,13 +1449,14 @@ class MainActivity : Screen(bare = true) {
         val one = items.singleOrNull()
         val folders = items.filter { it.isDir }
         val inside = Disks.isArchive(Browser.path)
+        val zips = if (inside) emptyList() else Archives.toExtract(items)
         menu(
             anchor,
             if (one == null || one.isDir) null else "Abrir con…" to { openFile(one.path, choose = true) },
-            if (one == null || one.isDir || inside || !Archives.canExtract(one.name)) null else "Extraer aquí" to { Browser.extract(this, one) },
-            if (one == null || one.isDir || inside || !Archives.canExtract(one.name)) null else "Extraer en…" to {
+            if (zips.isEmpty()) null else "Extraer aquí" to { Browser.extract(this, zips) },
+            if (zips.isEmpty()) null else "Extraer en…" to {
                 Browser.clearSelection()
-                chooseFolder(listOf(one), unzip = true)
+                chooseFolder(zips, unzip = true)
             },
             if (Browser.found != null || inside) null else (if (items.all(Browser::isPinned)) "Dejar de fijar" else "Fijar arriba") to {
                 Prefs.setPinned(Browser.path, items.map { it.name }, !items.all(Browser::isPinned))
@@ -1467,9 +1495,9 @@ class MainActivity : Screen(bare = true) {
         val folder = Disks.folderOf(items[0].path)
         val options = listOfNotNull<Pair<String, () -> Unit>>(
             if (zip != null) "Explorar" to { Browser.enter(this, zip) } else null,
-            if (zip != null) "Extraer en «${Disks.label(folder)}»" to { Browser.go(folder); Browser.extract(this, zip, to = folder) } else null,
-            if (zip != null) "Extraer en…" to { chooseFolder(items, unzip = true) } else null,
-            "Copiar a…" to { chooseFolder(items, unzip = false) },
+            if (zip != null) "Extraer en «${Disks.label(folder)}»" to { Browser.go(folder); Browser.extract(this, listOf(zip), to = folder) } else null,
+            if (zip != null) "Extraer en…" to { chooseFolder(items, unzip = true, favorites = true) } else null,
+            "Copiar a…" to { chooseFolder(items, unzip = false, favorites = true) },
             if (!known) "Guardar en «$DOWNLOADS»" to { saveInDownloads(items) } else null,
             if (known && one != null) "Ver en su carpeta" to { Browser.go(folder) } else null,
         )
@@ -1492,7 +1520,7 @@ class MainActivity : Screen(bare = true) {
         fun make(name: String) = listOf(Received.text(this, if (Paths.extension(name).isEmpty()) "$name.txt" else name, text))
         askName("Guardar el texto", "$title.txt", title.length, "Guardar en…", ::problem, sample, other = "En «$DOWNLOADS»" to { name -> problem(name) ?: run { saveInDownloads(make(name)); null } }) { name ->
             hideKeyboard()
-            chooseFolder(make(name), unzip = false)
+            chooseFolder(make(name), unzip = false, favorites = true)
         }
     }
 
@@ -1506,10 +1534,11 @@ class MainActivity : Screen(bare = true) {
         render()
     }
 
-    /** Las carpetas a un toque o, para cualquier otra, el icono de pegar. */
-    private fun chooseFolder(items: List<RemoteItem>, unzip: Boolean) {
+    /** Abre el panel de extraer o de pegar para elegir la carpeta. */
+    private fun chooseFolder(items: List<RemoteItem>, unzip: Boolean, favorites: Boolean = false) {
         closePanel()
-        togglePanel(Panel.Kind.PLACES, Browser.hold(items, unzip))
+        Browser.hold(items, unzip)
+        togglePanel(Panel.kind(unzip), favorites)
     }
 
     private fun selectionMenu(anchor: View) {
@@ -1586,16 +1615,26 @@ class MainActivity : Screen(bare = true) {
 
     private fun askPassword(locked: Browser.Locked) {
         val field = passwordField("Contraseña")
-        AlertDialog.Builder(this)
+        var typed: String? = null
+        lockDialog = AlertDialog.Builder(this)
             .setTitle(locked.item.name)
             .setMessage(if (locked.again) "La contraseña no es correcta. Prueba otra vez." else "Está protegido con contraseña.")
             .setView(form(field))
-            .setPositiveButton(if (locked.enter) "Entrar" else "Extraer") { _, _ ->
-                val typed = field.text.toString().ifEmpty { null }
-                if (locked.enter) Browser.enter(this, locked.item, typed) else Browser.extract(this, locked.item, typed, locked.to)
-            }
+            .setPositiveButton(if (locked.enter) "Entrar" else "Extraer") { _, _ -> typed = field.text.toString() }
             .setNegativeButton("Cancelar", null)
+            .setOnDismissListener {
+                lockDialog = null
+                Browser.answered(this, locked, typed)
+            }
             .show()
+    }
+
+    private var lockDialog: AlertDialog? = null
+
+    override fun onDestroy() {
+        // Si la pantalla se cierra con la pregunta abierta, cuenta como no contestada.
+        lockDialog?.dismiss()
+        super.onDestroy()
     }
 
     private fun passwordField(label: String) = EditText(this).apply {
@@ -2094,12 +2133,14 @@ class MainActivity : Screen(bare = true) {
         const val EXTRA_FOLDER = "folder"
         private const val BIG_FILE = 50_000_000L
         private const val PREVIEW = 7
-        private const val MAX_ROWS = 60
     }
 
-    /** Panel sobre la lista: lo copiado y su avance, o las carpetas donde pegar. */
-    private class Panel(val kind: Kind, val shade: View, val body: LinearLayout, val added: List<Browser.Clip>) {
-        enum class Kind { CLIPS, PLACES, ORDER }
+    /** Panel sobre la lista: lo que hay por extraer o por pegar, su avance y dónde dejarlo. Con [favorites], también los favoritos. */
+    private class Panel(val kind: Kind, val shade: View, val body: LinearLayout, val favorites: Boolean) {
+        enum class Kind { UNZIP, PASTE, ORDER }
+        companion object {
+            fun kind(unzip: Boolean) = if (unzip) Kind.UNZIP else Kind.PASTE
+        }
 
         var total: TextView? = null
         val live = LinkedHashMap<Browser.Moving, Pair<TextView, ProgressBar>>()

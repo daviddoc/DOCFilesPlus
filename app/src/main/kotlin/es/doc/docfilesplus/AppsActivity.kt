@@ -1,5 +1,6 @@
 package es.doc.docfilesplus
 
+import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.Intent
@@ -31,6 +32,22 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
+
+/** Dice qué APK se han guardado y lleva hasta ellos. */
+fun showSaved(activity: Activity, saved: Browser.Saved, leave: () -> Unit) {
+    val names = saved.items.joinToString("\n") { it.name }
+    val split = if (saved.items.none { it.name.endsWith(".apks") }) "" else "Un .apks reúne los varios APK de una aplicación. Para instalarlo hace falta una app que lo admita."
+    val failed = if (saved.problems.isEmpty()) "" else "No se han podido guardar:\n" + saved.problems.joinToString("\n")
+    val dialog = AlertDialog.Builder(activity)
+        .setTitle(if (saved.items.isEmpty()) "No se ha podido guardar" else "Guardado en Descargas")
+        .setMessage(listOf(names, split, failed).filter { it.isNotEmpty() }.joinToString("\n\n"))
+    if (saved.items.isEmpty()) dialog.setPositiveButton("Aceptar", null)
+    else dialog.setNegativeButton("Cerrar", null).setPositiveButton("Ver en Descargas") { _, _ ->
+        leave()
+        Browser.show(saved.folder, saved.items)
+    }
+    dialog.show()
+}
 
 /** Aplicaciones instaladas: abrir, desinstalar y guardar o compartir su APK. */
 class AppsActivity : Screen() {
@@ -191,12 +208,12 @@ class AppsActivity : Screen() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) = nextRemoval()
 
     /** Una app repartida en varios APK se guarda junta en un .apks, que es un ZIP. */
-    private fun export(app: App, folder: File): File {
+    private fun export(app: App, folder: File, watch: Watch = Watch()): File {
         val base = "${app.name} ${app.version}".map { if (it in "\"*:<>?/\\|" || it < ' ') '_' else it }.joinToString("").trim(' ', '.').take(120)
         val ext = if (app.files.size == 1) "apk" else "apks"
         folder.mkdirs()
         val target = File(folder, Paths.free("$base.$ext", false) { File(folder, it).exists() })
-        if (app.files.size == 1) LocalDisk.copyFile(app.files[0], target, Watch()) else Archives.create(Archives.Kind.ZIP, app.files, target, null, Watch())
+        if (app.files.size == 1) LocalDisk.copyFile(app.files[0], target, watch) else Archives.create(Archives.Kind.ZIP, app.files, target, null, watch)
         return target
     }
 
@@ -225,9 +242,48 @@ class AppsActivity : Screen() {
         }
         @Suppress("DEPRECATION")
         val folder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        work("Guardando…", { apps -> apps.map { export(it, folder) } }) {
-            Toast.makeText(this, "Guardado en Descargas: ${Browser.count(it.size)}", Toast.LENGTH_LONG).show()
+        val apps = all.filter { it.id in chosen }
+        chosen.clear()
+        draw()
+        Toast.makeText(this, "Guardando en Descargas…", Toast.LENGTH_SHORT).show()
+        val made = ArrayList<File>()
+        val problems = ArrayList<String>()
+        // Lo lleva el explorador, así que sigue y avisa aunque se salga de esta pantalla.
+        Browser.background(applicationContext, "Guardando ${if (apps.size == 1) "el APK" else "${apps.size} APK"}", { watch ->
+            for (app in apps) {
+                if (watch.cancelled) break
+                // Con la fecha de hoy: la suya es la de cuando se instaló, y en Descargas quedaría entre lo antiguo.
+                runCatching { export(app, folder, watch).also { it.setLastModified(System.currentTimeMillis()) } }
+                    .onSuccess { made += it }
+                    .onFailure { if (it !is Cancelled) problems += "${app.name}: ${Session.explain(it)}" }
+            }
+        }) {
+            if (made.isEmpty() && problems.isEmpty()) return@background
+            val place = "${Disks.LOCAL}:${folder.name}"
+            Browser.saved = Browser.Saved(place, made.map { RemoteItem(it.name, "$place/${it.name}", false, it.length(), "") }, problems)
+            tellSaved()
         }
+    }
+
+    private var inFront = false
+
+    override fun onResume() {
+        super.onResume()
+        inFront = true
+        tellSaved()
+    }
+
+    override fun onPause() {
+        inFront = false
+        super.onPause()
+    }
+
+    /** Si esta pantalla ya no está delante, lo dirá la lista de archivos. */
+    private fun tellSaved() {
+        if (!inFront) return
+        val saved = Browser.saved ?: return
+        Browser.saved = null
+        showSaved(this, saved) { finish() }
     }
 
     private fun share() {

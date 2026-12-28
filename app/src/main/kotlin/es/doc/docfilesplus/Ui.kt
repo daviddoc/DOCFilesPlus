@@ -303,24 +303,34 @@ class StateView(context: Context) : View(context) {
     }
 }
 
-/** Icono de la cabecera: cuántas cosas hay por pegar o, mientras se copian, un cuadrado que se llena. */
-class ClipView(context: Context) : View(context) {
+/** Icono de pegar o, con [unzip], de extraer: cuántas cosas esperan o, mientras avanzan, un cuadrado que se llena. */
+class ClipView(context: Context, private val unzip: Boolean) : View(context) {
     private var count = 0
     private var percent: Int? = null
+    /** Se está buscando la carpeta de destino. */
+    private var aiming = false
     private val unit = context.resources.displayMetrics.density
-    private val icon = context.getDrawable(R.drawable.ic_paste)!!.mutate().apply { setTint(Ui.TEXT) }
+    private val icon = context.getDrawable(if (unzip) R.drawable.ic_unzip else R.drawable.ic_paste)!!.mutate().apply { setTint(Ui.TEXT) }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.ACCENT }
     private val back = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.palette.gauge }
     private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.6f * unit; color = Ui.ACCENT }
     private val letters = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+    /** Separa el número del fondo cuando los dos son azules. */
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * unit; color = Ui.SURFACE }
     private val box = RectF()
     private val shape = android.graphics.Path()
 
-    fun show(count: Int, percent: Int?) {
-        if (this.count == count && this.percent == percent && contentDescription != null) return
+    fun show(count: Int, percent: Int?, aiming: Boolean) {
+        if (this.count == count && this.percent == percent && this.aiming == aiming && contentDescription != null) return
+        this.aiming = aiming
+        icon.setTint(if (aiming) Color.WHITE else Ui.TEXT)
         this.count = count
         this.percent = percent
-        contentDescription = if (percent != null) "Trabajos en marcha" else "Pegar: ${Browser.count(count)}"
+        contentDescription = if (unzip) {
+            if (percent != null) "Comprimidos en marcha" else "Por extraer: ${Browser.files(count)}"
+        } else {
+            if (percent != null) "Trabajos en marcha" else "Pegar: ${Browser.count(count)}"
+        }
         invalidate()
     }
 
@@ -341,6 +351,10 @@ class ClipView(context: Context) : View(context) {
             letters.textSize = 11.5f * unit
             canvas.drawText("$now%", x, y + 4 * unit, letters)
         } else {
+            if (aiming) {
+                box.set(x - 18 * unit, y - 18 * unit, x + 18 * unit, y + 18 * unit)
+                canvas.drawRoundRect(box, 9 * unit, 9 * unit, fill)
+            }
             val h = (12 * unit).toInt()
             icon.setBounds(x.toInt() - h, y.toInt() - h, x.toInt() + h, y.toInt() + h)
             icon.draw(canvas)
@@ -353,6 +367,7 @@ class ClipView(context: Context) : View(context) {
             val cy = y - 13 * unit
             box.set(cx - half, cy - 8 * unit, cx + half, cy + 8 * unit)
             canvas.drawRoundRect(box, 8 * unit, 8 * unit, fill)
+            if (aiming) canvas.drawRoundRect(box, 8 * unit, 8 * unit, edge)
             canvas.drawText(text, cx, cy + 4 * unit, letters)
         }
     }

@@ -23,11 +23,14 @@ object Browser {
     }
 
     /** Algo copiado o cortado, a la espera de que se pegue. */
-    /** Con [unzip], al pegarlo se extrae en lugar de copiarse. */
+    /** Con [unzip] espera en el icono de extraer, no en el de pegar. */
     class Clip(val item: RemoteItem, val move: Boolean, val unzip: Boolean = false)
 
     /** Algo que se está copiando o moviendo. Los bytes cuentan también la relectura que comprueba lo subido. */
-    enum class Kind { COPY, MOVE, ZIP, UNZIP }
+    enum class Kind { COPY, MOVE, ZIP, UNZIP;
+        /** Se ve en el icono de extraer; los demás, en el de pegar. */
+        val zips get() = this == ZIP || this == UNZIP
+    }
 
     /** Un trabajo de los que enseñan su avance. [clip] es lo que se copia o se mueve. */
     class Moving(val kind: Kind, val name: String, val to: String, val clip: Clip? = null) {
@@ -40,7 +43,9 @@ object Browser {
 
     class Snack(val text: String, val undo: (() -> Unit)?)
     /** Un comprimido que pide contraseña. */
-    class Locked(val item: RemoteItem, val again: Boolean, val enter: Boolean = false, val to: String = "")
+    class Locked(val item: RemoteItem, val again: Boolean, val enter: Boolean = false, val to: String = "", val keep: Boolean = false)
+    /** APK guardados desde Aplicaciones, y lo que no se haya podido guardar. */
+    class Saved(val folder: String, val items: List<RemoteItem>, val problems: List<String>)
     class Clash(val names: List<String>, val total: Int, val keepBoth: () -> Unit, val skip: () -> Unit, val cancel: () -> Unit)
 
     private val main = Handler(Looper.getMainLooper())
@@ -77,7 +82,7 @@ object Browser {
         private set
     @Volatile private var searchId = 0
 
-    private class Job(var text: String, val watch: Watch?, val copies: Boolean)
+    private class Job(var text: String, val watch: Watch?, val copies: Boolean, val zips: Boolean)
 
     private val jobs = ArrayList<Job>()
     val busy get() = jobs.lastOrNull()?.text
@@ -121,9 +126,9 @@ object Browser {
         return Snack(text) { if (undos.remove(undo)) run() }
     }
 
-    /** Corta las copias, sin tocar lo que se esté abriendo o comprimiendo. */
-    fun cancelMoving() {
-        jobs.filter { it.copies }.forEach { job ->
+    /** Corta lo de un icono, sin tocar lo del otro. */
+    fun cancelMoving(zips: Boolean) {
+        jobs.filter { it.copies && it.zips == zips }.forEach { job ->
             job.text = "Cancelando…"
             job.watch?.let { watch -> thread { watch.cancel() } }
         }
@@ -137,20 +142,33 @@ object Browser {
     /** Bytes por segundo de las copias en marcha. */
     var speed = 0L
         private set
-    private var finished = 0L
+    /** Bytes ya terminados de lo que hay en marcha, de copiar y de comprimidos. */
+    private val finished = longArrayOf(0, 0)
+    private fun side(kind: Kind) = if (kind.zips) 1 else 0
 
     /** Lo que queda por copiar, o null si no hay nada en marcha. */
-    val left: Long? get() = moving.sumOf { maxOf(it.total, 0) - it.done }.takeIf { moving.isNotEmpty() }
-    val percent: Int? get() {
-        if (moving.isEmpty()) return null
-        val total = finished + moving.sumOf { maxOf(it.total, 0) }
-        return if (total <= 0) 0 else ((finished + moving.sumOf { it.done }) * 100 / total).toInt().coerceIn(0, 100)
+    fun left(zips: Boolean): Long = moving.filter { it.kind.zips == zips }.sumOf { maxOf(it.total, 0) - it.done }
+
+    /** El avance de un icono o, con null, el de todo. */
+    fun percent(zips: Boolean? = null): Int? {
+        val rows = moving.filter { zips == null || it.kind.zips == zips }
+        if (rows.isEmpty()) return null
+        val before = rows.map { side(it.kind) }.toSet().sumOf { finished[it] }
+        val total = before + rows.sumOf { maxOf(it.total, 0) }
+        return if (total <= 0) 0 else ((before + rows.sumOf { it.done }) * 100 / total).toInt().coerceIn(0, 100)
     }
+
+    /** Lo que espera en el icono de extraer o en el de pegar. */
+    fun waiting(unzip: Boolean) = clips.filter { it.unzip == unzip }
 
     var snack: Snack? = null
     var clash: Clash? = null
     var locked: Locked? = null
     var alert: Pair<String, String>? = null
+    var saved: Saved? = null
+
+    /** Lo que hay que enseñar en la lista en cuanto se lea. */
+    var reveal: String? = null
 
     var onChange: (() -> Unit)? = null
     private fun changed() { onChange?.invoke() }
@@ -413,20 +431,18 @@ object Browser {
     fun clip(move: Boolean): List<Clip> {
         val added = selection?.items?.values.orEmpty().map { Clip(it, move) }
         val paths = added.map { it.item.path }.toSet()
-        clips.removeAll { it.item.path in paths }
+        clips.removeAll { !it.unzip && it.item.path in paths }
         clips += added
         selection = null
         changed()
         return added
     }
 
-    /** Lleva algo que no está seleccionado al icono de pegar, para elegir dónde copiarlo o extraerlo. */
-    fun hold(items: List<RemoteItem>, unzip: Boolean): List<Clip> {
-        clips.removeAll { clip -> items.any { it.path == clip.item.path } }
-        val made = items.map { Clip(it, false, unzip) }
-        clips += made
+    /** Lleva algo a su icono, para elegir dónde copiarlo o extraerlo. */
+    fun hold(items: List<RemoteItem>, unzip: Boolean) {
+        clips.removeAll { clip -> clip.unzip == unzip && items.any { it.path == clip.item.path } }
+        clips += items.map { Clip(it, false, unzip) }
         changed()
-        return made
     }
 
     /** Lo que da otra app. Si está en el dispositivo se usa tal cual; si no, se hace una copia. */
@@ -434,7 +450,7 @@ object Browser {
         val app = context.applicationContext
         // Lo que se está extrayendo no dice de dónde sale: entonces no se quita nada.
         val busy = moving.any { it.kind == Kind.UNZIP }
-        val used = (clips.map { it.item.path } + moving.mapNotNull { it.clip?.item?.path } + Disks.archives.values.map { it.origin.path })
+        val used = (clips.map { it.item.path } + listOfNotNull(asking).map { it.item.path } + questions.map { it.item.path } + moving.mapNotNull { it.clip?.item?.path } + Disks.archives.values.map { it.origin.path })
             .filter { Paths.place(it) == Disks.RECEIVED }.map { Paths.raw(it).substringBefore('/') }.toSet()
         watched(if (uris.size == 1) "Recibiendo el archivo" else "Recibiendo ${uris.size} archivos", context, { watch ->
             if (!busy) Received.forget(app, used)
@@ -472,11 +488,11 @@ object Browser {
     ) = watched(label, context, worker, block, done)
 
     private fun <T> watched(
-        label: String, context: Context?, on: java.util.concurrent.Executor, block: (Watch) -> T, done: (T) -> Unit,
+        label: String, context: Context?, on: java.util.concurrent.Executor, block: (Watch) -> T, done: (T) -> Unit, zips: Boolean = false,
     ) {
         val watch = Watch()
         if (on === mover) watch.paused = paused
-        val job = Job(label, watch.takeIf { context != null }, on === mover)
+        val job = Job(label, watch.takeIf { context != null }, on === mover, zips)
         jobs += job
         if (context != null) {
             BusyService.start(context)
@@ -542,14 +558,15 @@ object Browser {
         }
 
     /** Pega [which] en [to]. Nunca sobrescribe. Lo que no se llegue a copiar vuelve al icono. */
-    fun paste(context: Context, to: String, all: List<Clip> = clips.toList()) {
+    fun paste(context: Context, to: String, all: List<Clip> = waiting(false)) {
         if (Disks.isArchive(to)) {
             snack = Snack("Dentro de un comprimido no se puede pegar", null)
             return changed()
         }
-        val (zips, which) = all.partition { it.unzip }
+        // Lo sacado de dentro de un comprimido ya está extraído: solo falta copiarlo.
+        val (zips, which) = all.partition { it.unzip && !Disks.isArchive(it.item.path) }
         clips.removeAll(zips.toSet())
-        zips.forEach { extract(context, it.item, to = to) }
+        extract(context, zips.map { it.item }, to = to, keep = true)
         if (which.isEmpty()) return changed()
         val inside = which.filter { it.item.isDir && Paths.inside(to, it.item.path) }
         if (inside.isNotEmpty()) {
@@ -598,10 +615,11 @@ object Browser {
     private fun transfer(context: Context, list: List<Clip>, to: String) {
         if (list.isEmpty()) return
         val app = context.applicationContext
-        val clipOf = list.associateBy { Moving(if (it.move) Kind.MOVE else Kind.COPY, it.item.name, to, it) }
+        val clipOf = list.associateBy { Moving(if (it.unzip) Kind.UNZIP else if (it.move) Kind.MOVE else Kind.COPY, it.item.name, to, it) }
         val rows = clipOf.keys.toList()
         enqueue(rows)
-        val verb = if (list.all { it.move }) "Moviendo" else "Copiando"
+        val zips = list.all { it.unzip }
+        val verb = if (zips) "Extrayendo" else if (list.all { it.move }) "Moviendo" else "Copiando"
         watched("$verb ${count(list.size)}", context, mover, { watch ->
             // Primero el tamaño de todo, para que el porcentaje sea de verdad.
             for ((row, clip) in clipOf) {
@@ -629,7 +647,7 @@ object Browser {
                     if (it !is Cancelled) problems += "${item.name}: ${Session.explain(it)}"
                 }
                 main.post {
-                    finished += maxOf(row.total, 0)
+                    finished[side(row.kind)] += maxOf(row.total, 0)
                     moving.remove(row)
                     noteMoving()
                     if (Paths.parent(item.path) == path || to == path) reload()
@@ -638,7 +656,7 @@ object Browser {
             }
             counting = null
             Triple(done, problems, back)
-        }) { (done, problems, back) ->
+        }, { (done, problems, back) ->
             // Si la operación entera ha fallado antes de empezar, no debe quedar nada en la lista.
             moving.removeAll(rows.toSet())
             noteMoving()
@@ -646,7 +664,7 @@ object Browser {
             done.forEach { (clip, d) -> if (clip.move) followed(d.from.path, d.to) }
             refresh(list.map { Paths.parent(it.item.path) } + to)
             if (done.isNotEmpty()) {
-                val word = if (done.all { it.first.move }) "Movido" else if (done.none { it.first.move }) "Copiado" else "Pegado"
+                val word = if (zips) "Extraído" else if (done.all { it.first.move }) "Movido" else if (done.none { it.first.move }) "Copiado" else "Pegado"
                 val text = "$word en ${Disks.label(to)}: ${count(done.size)}"
                 val back = {
                     val (moved, copied) = done.partition { it.first.move }
@@ -656,18 +674,18 @@ object Browser {
                 // Sin papelera, deshacer una copia la borra para siempre: solo se ofrece en el momento.
                 snack = if (Disks.hasTrash(to) || done.all { it.first.move }) undoable(text, back) else Snack(text, back)
             }
-            if (back.isNotEmpty() && problems.isEmpty() && done.isEmpty()) snack = Snack("Cancelado. Lo que falta sigue en el icono de pegar", null)
+            if (back.isNotEmpty() && problems.isEmpty() && done.isEmpty()) snack = Snack("Cancelado. Lo que falta sigue en el icono de ${if (zips) "extraer" else "pegar"}", null)
             report(problems)
-        }
+        }, zips)
     }
 
     /** Pone los trabajos en la cola que se ve en el icono de la cabecera. */
     private fun enqueue(rows: List<Moving>) {
         val first = moving.isEmpty()
+        for (side in rows.map { side(it.kind) }.toSet()) if (moving.none { side(it.kind) == side }) finished[side] = 0
         moving += rows
         if (first) {
             paused = false
-            finished = 0
             speed = 0
             measure()
         }
@@ -686,11 +704,11 @@ object Browser {
             } finally {
                 counting = null
                 main.post {
-                    finished += maxOf(row.total, 0)
+                    finished[side(row.kind)] += maxOf(row.total, 0)
                     moving.remove(row)
                 }
             }
-        }, done)
+        }, done, row.kind.zips)
     }
 
     /** Queda escrito lo que falta, por si Android cierra la app antes de acabar. */
@@ -941,7 +959,7 @@ object Browser {
             }
         }) { made ->
             if (made == null) {
-                locked = Locked(item, password != null, enter = true)
+                ask(Locked(item, password != null, enter = true))
             } else {
                 forgetArchives(app)
                 Disks.archives[made.id] = made
@@ -970,65 +988,148 @@ object Browser {
     fun takeOut(context: Context) {
         val items = selection?.items?.values?.toList() ?: return
         selection = null
-        paste(context, Disks.outside(path), items.map { Clip(it, false) })
+        paste(context, Disks.outside(path), items.map { Clip(it, false, unzip = true) })
     }
 
     fun takeOutAll(context: Context) {
         val archive = Disks.archives[Paths.place(path)] ?: return
-        if (!Disks.isArchive(archive.origin.path)) return extract(context, archive.origin, archive.password)
+        if (!Disks.isArchive(archive.origin.path)) return extract(context, listOf(archive.origin), password = archive.password)
         val all = runCatching { archive.list("") }.getOrDefault(emptyList())
-        paste(context, Disks.outside(path), all.map { Clip(it, false) })
+        paste(context, Disks.outside(path), all.map { Clip(it, false, unzip = true) })
     }
 
-    /** Extrae en la carpeta donde está o en [to]. Si dentro hay más de un elemento, los pone en una carpeta. */
-    fun extract(context: Context, item: RemoteItem, password: String? = null, to: String = Disks.folderOf(item.path)) {
+    /** Lo que necesita contraseña, de una en una. La pantalla enseña [locked]; el resto espera su turno. */
+    private val questions = ArrayDeque<Locked>()
+    private var asking: Locked? = null
+
+    private fun ask(question: Locked) {
+        if (asking != null) {
+            questions += question
+        } else {
+            asking = question
+            locked = question
+        }
+    }
+
+    /** Sin contraseña, si venía del icono de extraer vuelve a él. */
+    fun answered(context: Context, question: Locked, password: String?) {
+        asking = null
+        when {
+            password != null && question.enter -> enter(context, question.item, password)
+            password != null -> extract(context, listOf(question.item), question.to, password, question.keep)
+            question.keep -> clips.add(0, Clip(question.item, false, unzip = true))
+        }
+        questions.removeFirstOrNull()?.let(::ask)
+        changed()
+    }
+
+    /** Extrae cada uno en la carpeta donde está o todos en [to]. Con [keep], el que no se pueda se queda en el icono de extraer. */
+    fun extract(context: Context, items: List<RemoteItem>, to: String? = null, password: String? = null, keep: Boolean = items.size > 1) {
+        if (items.isEmpty()) return
         val app = context.applicationContext
-        val folder = to
         finishDeletion(context)
         selection = null
-        val row = Moving(Kind.UNZIP, item.name, folder)
-        tracked(context, "Extrayendo «${item.name}»", row, block@{ watch ->
-            val disk = Disks.of(folder)
-            val source = Disks.of(item.path)
-            val temp = File(app.cacheDir, "temporal-${UUID.randomUUID()}").apply { mkdirs() }
-            // En el dispositivo se extrae en la misma carpeta, para no copiarlo dos veces.
-            val out = disk.file(Paths.raw(folder))?.let { Parts.make(it) } ?: File(temp, "salida")
-            try {
-                val archive = source.file(Paths.raw(item.path)) ?: File(temp, item.name).also {
-                    clean(app, item.path)
-                    row.total = maxOf(item.size, 0)
-                    source.fetch(Paths.raw(item.path), it, watch)
+        val rows = items.map { Moving(Kind.UNZIP, it.name, to ?: Disks.folderOf(it.path)) to it }
+        enqueue(rows.map { it.first })
+        val label = if (items.size == 1) "Extrayendo «${items[0].name}»" else "Extrayendo ${items.size} archivos"
+        watched(label, context, mover, { watch ->
+            val made = ArrayList<Triple<String, String, Boolean>>()
+            val locks = ArrayList<Locked>()
+            val back = ArrayList<RemoteItem>()
+            val problems = ArrayList<String>()
+            for ((row, item) in rows) {
+                row.from = counted(watch)
+                counting = watch
+                if (watch.cancelled) back += item else runCatching {
+                    watch.check()
+                    val out = unpack(app, item, row, password, watch)
+                    if (out == null) locks += Locked(item, password != null, to = row.to, keep = keep) else made += Triple(row.to, out.first, out.second)
+                }.onFailure {
+                    back += item
+                    if (it !is Cancelled) problems += (if (items.size == 1) "" else "${item.name}: ") + Session.explain(it)
                 }
-                val rar = Paths.extension(item.name) == "rar"
-                val inflated = if (rar) Engine.rarSize(archive, password) else Archives.size(archive, password)
-                row.total = if (inflated <= 0) 0 else counted(watch) - row.from + inflated * (1 + if (disk.file(Paths.raw(folder)) != null) 0 else passes("${Disks.LOCAL}:", folder))
-                try {
-                    if (rar) Engine.extractRar(archive, out, password, watch)
-                    else Archives.extract(archive, out, password, watch)
-                } catch (e: BadPassword) {
-                    return@block null
+                main.post {
+                    finished[side(row.kind)] += maxOf(row.total, 0)
+                    moving.remove(row)
+                    if (row.to == path) reload()
+                    changed()
                 }
-                val inside = out.listFiles().orEmpty()
-                if (inside.isEmpty()) throw EngineException("No hay nada que extraer")
-                val single = inside.singleOrNull()
-                val whole = single ?: out
-                val name = single?.name ?: Archives.baseName(item.name)
-                val taken = Disks.names(folder)
-                val target = Paths.join(folder, Paths.free(name, whole.isDirectory) { it.lowercase() in taken })
-                val place = disk.file(Paths.raw(target))
-                if (place == null) {
-                    Transfer.store(whole, disk, Paths.raw(target), watch)
-                } else if (!whole.renameTo(place)) {
-                    throw EngineException("No se ha podido crear «${place.name}»")
-                }
-                target to (place?.isDirectory ?: whole.isDirectory)
-            } finally {
-                Parts.drop(out)
-                temp.deleteRecursively()
             }
-        }) { result ->
-            if (result == null) locked = Locked(item, password != null, to = folder) else made(app, folder, result.first, result.second, "Extraído en")
+            counting = null
+            { extracted(app, made, locks, back, problems, keep) }
+        }, { it() }, zips = true)
+    }
+
+    private fun extracted(context: Context, made: List<Triple<String, String, Boolean>>, locks: List<Locked>, back: List<RemoteItem>, problems: List<String>, keep: Boolean) {
+        if (keep) clips.addAll(0, back.map { Clip(it, false, unzip = true) })
+        locks.forEach(::ask)
+        if (made.size == 1) {
+            made(context, made[0].first, made[0].second, made[0].third, "Extraído en")
+        } else if (made.isNotEmpty()) {
+            val folders = made.map { it.first }.toSet()
+            refresh(folders.toList())
+            val text = "Extraídos" + (folders.singleOrNull()?.let { " en ${Disks.label(it)}" } ?: "") + ": ${made.size} archivos"
+            val undo = { undo(context, made.map { (_, target, isDir) -> Done(RemoteItem(Paths.name(target), target, isDir, 0, ""), target) }, false) }
+            snack = if (made.all { Disks.hasTrash(it.second) }) undoable(text, undo) else Snack(text, undo)
+        } else if (back.isNotEmpty() && problems.isEmpty()) {
+            snack = Snack(if (keep) "Cancelado. Lo que falta sigue en el icono de extraer" else "Cancelado", null)
         }
+        report(problems)
+    }
+
+    /** Extrae uno y dice dónde ha quedado, o null si pide contraseña. Si dentro hay más de un elemento, los pone en una carpeta. */
+    private fun unpack(app: Context, item: RemoteItem, row: Moving, password: String?, watch: Watch): Pair<String, Boolean>? {
+        val folder = row.to
+        val disk = Disks.of(folder)
+        val source = Disks.of(item.path)
+        val temp = File(app.cacheDir, "temporal-${UUID.randomUUID()}").apply { mkdirs() }
+        // En el dispositivo se extrae en la misma carpeta, para no copiarlo dos veces.
+        val out = disk.file(Paths.raw(folder))?.let { Parts.make(it) } ?: File(temp, "salida")
+        return try {
+            val archive = source.file(Paths.raw(item.path)) ?: File(temp, item.name).also {
+                clean(app, item.path)
+                row.total = maxOf(item.size, 0)
+                source.fetch(Paths.raw(item.path), it, watch)
+            }
+            val rar = Paths.extension(item.name) == "rar"
+            val inflated = if (rar) Engine.rarSize(archive, password) else Archives.size(archive, password)
+            row.total = if (inflated <= 0) 0 else counted(watch) - row.from + inflated * (1 + if (disk.file(Paths.raw(folder)) != null) 0 else passes("${Disks.LOCAL}:", folder))
+            try {
+                if (rar) Engine.extractRar(archive, out, password, watch)
+                else Archives.extract(archive, out, password, watch)
+            } catch (e: BadPassword) {
+                return null
+            }
+            val inside = out.listFiles().orEmpty()
+            if (inside.isEmpty()) throw EngineException("No hay nada que extraer")
+            val single = inside.singleOrNull()
+            val whole = single ?: out
+            val name = single?.name ?: Archives.baseName(item.name)
+            val taken = Disks.names(folder)
+            val target = Paths.join(folder, Paths.free(name, whole.isDirectory) { it.lowercase() in taken })
+            val place = disk.file(Paths.raw(target))
+            if (place == null) {
+                Transfer.store(whole, disk, Paths.raw(target), watch)
+            } else if (!whole.renameTo(place)) {
+                throw EngineException("No se ha podido crear «${place.name}»")
+            }
+            target to (place?.isDirectory ?: whole.isDirectory)
+        } finally {
+            Parts.drop(out)
+            temp.deleteRecursively()
+        }
+    }
+
+    /** Un trabajo largo de otra pantalla: sigue aunque se salga de ella. */
+    fun background(context: Context, label: String, block: (Watch) -> Unit, done: () -> Unit) = watched(label, context, block) { done() }
+
+    /** Va a [folder] y enseña [items] ya marcados. */
+    fun show(folder: String, items: List<RemoteItem>) {
+        val index = tabs.indexOfFirst { it.path == folder }
+        if (index >= 0) show(index) else go(folder)
+        selection = Selection(folder).also { chosen -> items.forEach { chosen.items[it.path] = it } }.takeIf { items.isNotEmpty() }
+        reveal = items.firstOrNull()?.path
+        changed()
     }
 
     private fun made(context: Context, folder: String, target: String, isDir: Boolean, verb: String) {
@@ -1164,7 +1265,7 @@ object Browser {
             val c = clips[i]
             if (Paths.inside(c.item.path, from)) {
                 val next = Paths.moved(c.item.path, from, to)
-                clips[i] = Clip(c.item.copy(path = next, name = Paths.name(next)), c.move)
+                clips[i] = Clip(c.item.copy(path = next, name = Paths.name(next)), c.move, c.unzip)
             }
         }
         Prefs.moved(from, to)
@@ -1204,6 +1305,7 @@ object Browser {
         if (problems.isNotEmpty()) alert = "No se ha podido con todo" to problems.take(8).joinToString("\n\n")
     }
 
+    fun files(n: Int) = if (n == 1) "1 archivo" else "$n archivos"
     fun count(n: Int) = if (n == 1) "1 elemento" else "$n elementos"
 
     private const val FRESH_MS = 15_000L

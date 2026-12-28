@@ -30,6 +30,29 @@ object Archives {
     private val tars = listOf(".tar", ".tar.gz", ".tgz")
 
     fun canExtract(name: String) = Paths.extension(name) in setOf("zip", "7z", "rar") || isTar(name)
+
+    private val PART = Regex("(.*)\\.part(\\d+)\\.rar", RegexOption.IGNORE_CASE)
+    private val OLD_PART = Regex("(.*)\\.r\\d\\d", RegexOption.IGNORE_CASE)
+
+    /** Los comprimidos de [items], o nada si hay algo que no lo es. De un RAR en varias partes, solo la primera: las demás las busca él. */
+    fun toExtract(items: List<RemoteItem>): List<RemoteItem> {
+        fun part(item: RemoteItem) = PART.matchEntire(item.name)
+        val old = items.filter { item ->
+            val base = OLD_PART.matchEntire(item.name)?.groupValues?.get(1)
+            base != null && items.any { it.name.equals("$base.rar", true) && Paths.parent(it.path) == Paths.parent(item.path) }
+        }.toSet()
+        val rest = items - old
+        if (rest.any { it.isDir || !canExtract(it.name) }) return emptyList()
+        return rest.filter { item ->
+            val mine = part(item) ?: return@filter true
+            rest.none { other ->
+                val its = part(other)
+                its != null && its.groupValues[1].equals(mine.groupValues[1], true) && Paths.parent(other.path) == Paths.parent(item.path) &&
+                    its.groupValues[2].toInt() < mine.groupValues[2].toInt()
+            }
+        }
+    }
+
     fun isTar(name: String) = tars.any { name.length > it.length && name.endsWith(it, true) }
 
     /** El nombre sin lo que dice que es un comprimido: «copia.tar.gz» se queda en «copia». */
