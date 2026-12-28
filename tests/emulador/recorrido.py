@@ -1021,7 +1021,7 @@ def _():
     tap("Extraer aquí")
     ok("lo dice una sola vez", find("Extraídos en varios: 2 archivos", part=True, wait=15))
     ok("extrae los dos, aunque sean de tipos distintos", read("varios/actas/a2.txt") == "a2" and read("varios/fotos/f1.txt") == "f1", sh(f"ls -R {BASE}/varios"))
-    inside()
+    time.sleep(7)
     tap("Más opciones", last=True)
     tap("Deshacer", part=True)
     ok("y se deshacen a la vez", until(lambda: not exists("varios/actas") and not exists("varios/fotos")), sh(f"ls {BASE}/varios"))
