@@ -607,6 +607,12 @@ object Browser {
         watched("Mirando lo que ya hay", app.takeIf { all.any { (_, items) -> items.any { it.isDir } } }, listers, { watch ->
             runCatching {
                 all.flatMap { (to, items) -> Conflict.find(items, to, watch, Disks::list) }.also { found ->
+                    for (it in found.flatMap { it.all() }) {
+                        // Si los dos están en el dispositivo no hace falta fiarse del tamaño y la fecha.
+                        val mine = if (it.same && it.from.size <= COMPARE) Disks.of(it.from.path).file(Paths.raw(it.from.path)) else null
+                        val other = mine?.let { _ -> Disks.of(it.there.path).file(Paths.raw(it.there.path)) }
+                        if (mine != null && other != null && !runCatching { Conflict.equal(mine, other, watch) }.getOrElse { e -> if (e is Cancelled) throw e else true }) it.differ()
+                    }
                     found.flatMap { it.all() }.forEach { it.locked = Disks.isRemote(it.there.path) && !it.there.isDir && Work.unsent(app, it.there.path) != null }
                 }
             }
@@ -1446,6 +1452,7 @@ object Browser {
     fun files(n: Int) = if (n == 1) "1 archivo" else "$n archivos"
     fun count(n: Int) = if (n == 1) "1 elemento" else "$n elementos"
 
+    private const val COMPARE = 200_000_000L
     private const val FRESH_MS = 15_000L
     private const val UNDO_MS = 6_000L
     private const val MAX_RESULTS = 500

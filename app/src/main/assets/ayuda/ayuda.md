@@ -68,7 +68,7 @@ Pregunta antes de escribir nada, al copiar, al mover y al extraer. En cada archi
 - **Conservar los dos:** el nuevo se guarda con un número, como `acta (2).txt`.
 - **Omitir:** ese no se copia. Al mover, se queda donde estaba.
 
-De entrada nada se sustituye. Si dos archivos tienen el mismo tamaño y la misma fecha, propone omitirlo.
+De entrada nada se sustituye. Si los dos archivos parecen iguales, propone omitirlo: en el móvil compara el contenido; con la nube y los servidores, el tamaño y la fecha.
 
 Dos **carpetas** con el mismo nombre se combinan: se juntan y lo repetido de dentro sale también en la lista.
 

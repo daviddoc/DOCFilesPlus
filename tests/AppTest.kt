@@ -89,6 +89,9 @@ fun appTests() {
         check(found["acta.txt"]!!.choice == Conflict.Choice.REPLACE && found["fotos"]!!.choice == Conflict.Choice.MERGE && found["fotos"]!!.inside[0].choice == Conflict.Choice.REPLACE && found["cosa"]!!.choice == Conflict.Choice.BOTH)
         found["fotos"]!!.choice = Conflict.Choice.SKIP; check(found["fotos"]!!.shown().size == 1)
         found["acta.txt"]!!.locked = true; check(Conflict.Choice.REPLACE !in found["acta.txt"]!!.options)
+        val (x, y) = listOf("x", "y").map { File(d, it).apply { writeBytes(ByteArray(600_000) { 7 }) } }
+        check(Conflict.equal(x, y, Watch())); y.writeBytes(ByteArray(600_000) { if (it == 599_999) 8 else 7 }); check(!Conflict.equal(x, y, Watch()))
+        found["igual.txt"]!!.differ(); check(!found["igual.txt"]!!.same && found["igual.txt"]!!.choice == Conflict.Choice.BOTH)
         // Dos con el mismo nombre que vienen de carpetas distintas: solo se pregunta por el primero.
         val twice = listOf(RemoteItem("acta.txt", "movil:de/acta.txt", false, 5, ""), RemoteItem("acta.txt", "movil:otra/acta.txt", false, 5, ""))
         check(Conflict.find(twice, "movil:a", Watch()) { disk.list(Paths.raw(it)) }.size == 1)

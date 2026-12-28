@@ -96,6 +96,7 @@ class MainActivity : Screen(bare = true) {
 
     private val mono by lazy { resources.getFont(R.font.dejavu_sans_mono) }
     private val dates = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
+    private val moments = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
     private val times = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault())
     private val workChanged = {
         val before = unsent.size
@@ -1791,7 +1792,7 @@ class MainActivity : Screen(bare = true) {
             column.addView(Ui.text(this, "${Disks.find(files[0].there.path)?.label} no tiene papelera: lo que sustituyas se borra para siempre.", 14f, Ui.BAD).apply { setPadding(dp(24), dp(10), dp(24), 0) })
         }
         if (only != null) {
-            column.addView(facts(only).apply { setPadding(dp(24), dp(10), dp(24), dp(10)) })
+            column.addView(facts(only, name = true).apply { setPadding(dp(24), dp(10), dp(24), dp(10)) })
             for (choice in only.options) {
                 column.addView(Ui.chip(this, choice.label, 0, if (choice == only.choice) Ui.ACCENT else Ui.CHIP) {
                     only.choice = choice
@@ -1834,12 +1835,12 @@ class MainActivity : Screen(bare = true) {
             .show()
     }
 
-    /** Nombre, y tamaño y fecha de los dos. */
-    private fun facts(conflict: Conflict): LinearLayout = LinearLayout(this).apply {
+    /** Tamaño y fecha de los dos. */
+    private fun facts(conflict: Conflict, name: Boolean): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         fun line(text: String, color: Int = Ui.DIM) = addView(Ui.text(context, text, 13f, color))
-        fun about(item: RemoteItem) = if (item.isDir) "carpeta" else listOf(moment(item, times), size(item.size)).filter { it.isNotEmpty() }.joinToString("  ·  ")
-        addView(Ui.text(context, conflict.from.name, 15.5f).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.MIDDLE })
+        fun about(item: RemoteItem) = if (item.isDir) "carpeta" else listOf(moment(item, moments), size(item.size)).filter { it.isNotEmpty() }.joinToString("  ·  ")
+        if (name) addView(Ui.text(context, conflict.from.name, 15.5f).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.MIDDLE })
         when {
             conflict.folders -> line("Las dos carpetas se juntan" + if (conflict.inside.isEmpty()) "; dentro no hay nada repetido" else "")
             else -> {
@@ -1863,18 +1864,22 @@ class MainActivity : Screen(bare = true) {
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val conflict = shown[position]
             val nested = conflict !in clash.conflicts
-            return LinearLayout(this@MainActivity).apply {
+            val head = LinearLayout(this@MainActivity).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(if (nested) 40 else 24), dp(8), dp(16), dp(8))
-                addView(facts(conflict).apply {
-                    if (nested) addView(Ui.text(context, "En ${Disks.show(Paths.parent(conflict.there.path))}", 13f, Ui.DIM), 1)
-                }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+                val folder = if (nested) Paths.parent(conflict.there.path).removePrefix(clash.folder).trim('/') + "/" else ""
+                addView(Ui.text(context, folder + conflict.from.name, 15.5f).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.MIDDLE }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { marginEnd = dp(8) })
                 addView(Ui.chip(context, "${conflict.choice.label} ▾", 0) {}.apply {
                     contentDescription = "${conflict.from.name}: ${conflict.choice.label}"
                     setOnClickListener { chip ->
                         menu(chip, *conflict.options.map { option -> option.label to { conflict.choice = option; refresh() } }.toTypedArray())
                     }
-                })
+                }, LinearLayout.LayoutParams(Ui.WRAP, dp(42)))
+            }
+            return LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(if (nested) 40 else 24), dp(8), dp(20), dp(8))
+                addView(head)
+                addView(facts(conflict, name = false))
             }
         }
     }

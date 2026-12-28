@@ -16,8 +16,15 @@ class Conflict(val from: RemoteItem, val there: RemoteItem, val inside: List<Con
     /** Positivo si lo nuevo es más reciente, negativo si lo es lo que hay y 0 si no se sabe o es igual. */
     val age: Long = runCatching { Instant.parse(from.modified).toEpochMilli() - Instant.parse(there.modified).toEpochMilli() }.getOrNull()?.takeIf { abs(it) > SAME_MS } ?: 0
 
-    /** Mismo tamaño y misma fecha. */
-    val same = !from.isDir && !there.isDir && from.size >= 0 && from.size == there.size && age == 0L && from.modified.isNotEmpty() && there.modified.isNotEmpty()
+    /** Mismo tamaño y misma fecha. Con [differ] se desmiente después de leerlos. */
+    var same = !from.isDir && !there.isDir && from.size >= 0 && from.size == there.size && age == 0L && from.modified.isNotEmpty() && there.modified.isNotEmpty()
+        private set
+
+    /** Tienen el mismo tamaño y fecha, pero no el mismo contenido. */
+    fun differ() {
+        same = false
+        choice = Choice.BOTH
+    }
 
     val options: List<Choice>
         get() = when {
@@ -35,6 +42,33 @@ class Conflict(val from: RemoteItem, val there: RemoteItem, val inside: List<Con
     fun all(): List<Conflict> = listOf(this) + inside.flatMap { it.all() }
 
     companion object {
+        /** Compara dos archivos del mismo tamaño. */
+        fun equal(a: java.io.File, b: java.io.File, watch: Watch): Boolean = a.inputStream().use { x ->
+            b.inputStream().use { y ->
+                val one = ByteArray(256 * 1024)
+                val two = ByteArray(one.size)
+                while (true) {
+                    watch.check()
+                    val n = fill(x, one)
+                    if (n != fill(y, two)) return false
+                    if (n == 0) return true
+                    for (i in 0 until n) if (one[i] != two[i]) return false
+                }
+                @Suppress("UNREACHABLE_CODE") false
+            }
+        }
+
+        /** InputStream.readNBytes no existe antes de Android 13. */
+        private fun fill(from: java.io.InputStream, into: ByteArray): Int {
+            var n = 0
+            while (n < into.size) {
+                val read = from.read(into, n, into.size - n)
+                if (read < 0) break
+                n += read
+            }
+            return n
+        }
+
         /** FAT guarda las fechas de dos en dos segundos. */
         private const val SAME_MS = 2_000L
 
