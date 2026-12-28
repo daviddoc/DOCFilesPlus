@@ -4,6 +4,8 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ## [Sin publicar]
 
+## [1.7.0] - 2026-12-28
+
 ### Nuevas funcionalidades
 
 - **Elegir qué hacer con lo que ya existe** al copiar, mover y extraer: sustituir, conservar los dos u omitir, en cada archivo o en todos a la vez. Se ven el tamaño y la fecha de los dos y cuál es más reciente. De entrada nada se sustituye.
