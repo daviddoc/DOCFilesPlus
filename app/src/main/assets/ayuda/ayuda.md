@@ -226,6 +226,8 @@ Si dentro hay varios elementos sueltos, van a una carpeta con el nombre del comp
 
 El icono enseña cuántos esperan y, al extraer o comprimir, el porcentaje. Si uno falla o pide una contraseña que no das, los demás siguen y ese se queda en el icono.
 
+@captura extraer-en: Elegir dónde extraer
+
 ## Un comprimido descargado con el navegador
 Al abrir la descarga, elige DOCFiles+. Puedes explorarlo sin extraerlo, extraerlo en su carpeta o en otra, o copiarlo a donde quieras.
 
