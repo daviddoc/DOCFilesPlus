@@ -921,8 +921,126 @@ def _():
     tap("pesado.zip")
     tap("Extraer todo")
     ok("extraer enseña su avance", find("Comprimidos en marcha", wait=8))
+    ok("como ya existe esa carpeta, pregunta", find("«pesado» ya existe en", part=True, wait=60) or find("ya existe en", part=True, wait=60))
+    tap("pesado: Combinar")
+    tap("Conservar los dos", last=True)
+    tap("Continuar")
     ok("y sale igual", until(lambda: exists("pesado (2)/datos.bin") or exists("pesado (2)/pesado/datos.bin"), 150), sh(f"ls {BASE}"))
     sh(f"rm -rf {BASE}/pesado*")
+
+
+@step("menu-de-pestanas")
+def _():
+    pruebas()
+    tap("DOCFiles-pruebas", last=True, long=True)
+    ok("las opciones de una pestaña", find("Duplicar") and find("Pestaña nueva") and find("Cerrar", wait=1) is None)
+    tap("Duplicar")
+    tap("destino")
+    tap("destino", last=True, long=True)
+    ok("con dos se puede cerrar", find("Cerrar"))
+    shot("menu-de-pestana")
+    tap("Cerrar")
+    ok("se cierra", find("destino", last=True) and find("Subir una carpeta") and find("0 carpetas", part=True, wait=1) is None)
+    tap("DOCFiles-pruebas", last=True, long=True)
+    ok("ofrece reabrir la última", find("Reabrir «destino»"))
+    tap("Reabrir «destino»")
+    ok("vuelve donde estaba", find("0 carpetas", part=True))
+    tap("Barra lateral")
+    tap("destino", long=True)
+    ok("en la barra lateral, sin cerrar", find("Duplicar") and find("Pestaña nueva") and find("Cerrar", wait=1) is None)
+    shot("menu-de-pestana-lateral")
+    tap("Pestaña nueva")
+    ok("la nueva se abre en la carpeta de inicio", find("Conecta tu OneDrive", part=True))
+    for _ in range(2):
+        tap("Barra lateral")
+        tap("Cerrar la pestaña", last=True)
+        sh("input keyevent 4")
+
+
+@step("repetidos")
+def _():
+    """Lo que ya existe en el destino: pregunta antes de escribir y no pierde nada."""
+    R = f"{BASE}/rep"
+    def fresh():
+        sh(f"rm -rf {R}; mkdir -p {R}/de/fotos {R}/a/fotos; cd {R}; "
+           "printf nueva > de/acta.txt; printf vieja > a/acta.txt; touch -d '2026-01-02 10:00' a/acta.txt; "
+           "printf igual > de/igual.txt; printf igual > a/igual.txt; touch -d '2026-01-02 10:00' de/igual.txt a/igual.txt; "
+           "printf uno2 > de/fotos/uno.txt; printf uno1 > a/fotos/uno.txt; touch -d '2026-01-02 10:00' a/fotos/uno.txt; printf dos > de/fotos/dos.txt")
+        pruebas()
+        tap("rep")
+    text = lambda p: sh(f"cat '{R}/{p}' 2>/dev/null")
+    names = lambda p: sorted(sh(f"ls {R}/{p}").split("\n"))
+
+    def carry(what, how="Copiar"):
+        fresh()
+        tap("de")
+        for n in what:
+            tap("Seleccionar " + n)
+        tap(how)
+        tap("Subir una carpeta")
+        tap("a")
+        tap("Pegar:", part=True, long=True)
+
+    carry(["acta.txt"])
+    ok("con uno solo, tres botones", find("Ya existe en «a»") and find("Sustituir") and find("Conservar los dos") and find("Omitir") and find("Continuar", wait=1) is None)
+    ok("dice cuál es más reciente", find("más reciente", part=True)["text"].startswith("Nuevo"))
+    shot("repetido-uno")
+    tap("Cancelar")
+    ok("al cancelar no cambia nada y sigue en el icono", text("a/acta.txt") == "vieja" and names("a") == ["acta.txt", "fotos", "igual.txt"] and find("Pegar: 1 elemento"))
+    tap("Pegar: 1 elemento", long=True)
+    tap("Sustituir")
+    ok("sustituye", until(lambda: text("a/acta.txt") == "nueva") and names("a") == ["acta.txt", "fotos", "igual.txt"], str(names("a")))
+    ok("lo cuenta", find("1 sustituido", part=True))
+    tap("Deshacer")
+    ok("deshacer recupera el anterior", until(lambda: text("a/acta.txt") == "vieja") and text("de/acta.txt") == "nueva" and names("a") == ["acta.txt", "fotos", "igual.txt"], str(names("a")))
+
+    carry(["acta.txt", "igual.txt", "fotos"])
+    ok("con varios, una lista", find("3 ya existen en «a»") and find("Para todos los archivos") and find("Parecen iguales"))
+    ok("propone lo que no pierde nada", find("acta.txt: Conservar los dos") and find("igual.txt: Omitir") and find("fotos: Combinar") and find("uno.txt: Conservar los dos"))
+    shot("repetidos")
+    tap("Continuar")
+    ok("tal cual, conserva los dos", until(lambda: text("a/acta (2).txt") == "nueva" and text("a/fotos/uno (2).txt") == "uno2" and text("a/fotos/dos.txt") == "dos"), str(names("a")))
+    ok("sin tocar lo que había", text("a/acta.txt") == "vieja" and text("a/fotos/uno.txt") == "uno1" and "igual (2).txt" not in names("a"))
+
+    carry(["acta.txt", "igual.txt", "fotos"], "Cortar")
+    tap("acta.txt: Conservar los dos")
+    tap("Sustituir", last=True)
+    ok("se elige en cada uno", find("acta.txt: Sustituir") and find("uno.txt: Conservar los dos"))
+    tap("Sustituir")
+    ok("o para todos a la vez", find("uno.txt: Sustituir") and find("igual.txt: Sustituir") and find("fotos: Combinar"))
+    shot("repetidos-todos")
+    tap("Continuar")
+    ok("mueve y sustituye", until(lambda: text("a/acta.txt") == "nueva" and text("a/fotos/uno.txt") == "uno2" and text("a/fotos/dos.txt") == "dos" and not sh(f"ls {R}/de")), str((names("a"), names("de"))))
+    ok("sin restos", names("a") == ["acta.txt", "fotos", "igual.txt"] and names("a/fotos") == ["dos.txt", "uno.txt"], str((names("a"), names("a/fotos"))))
+    tap("Deshacer")
+    ok("deshacer lo devuelve todo", until(lambda: text("de/fotos/uno.txt") == "uno2" and text("a/fotos/uno.txt") == "uno1" and text("de/acta.txt") == "nueva" and text("a/acta.txt") == "vieja" and text("de/fotos/dos.txt") == "dos")
+       and names("a/fotos") == ["uno.txt"], str((names("de"), names("a"), names("a/fotos"))))
+
+    # Extraer dos veces el mismo comprimido.
+    import zipfile
+    fresh()
+    with zipfile.ZipFile("/tmp/fotos.zip", "w") as z:
+        z.writestr("fotos/uno.txt", "del zip"); z.writestr("fotos/tres.txt", "tres")
+    adb("push", "/tmp/fotos.zip", f"{R}/a/fotos.zip")
+    tap("a")
+    tap("Seleccionar fotos.zip")
+    tap("Más opciones", last=True)
+    tap("Extraer aquí")
+    ok("al extraer también pregunta", find("«fotos» ya existe en «a»", wait=15) and find("uno.txt: Conservar los dos"))
+    ok("sin haber escrito nada", names("a/fotos") == ["uno.txt"])
+    tap("Cancelar")
+    ok("cancelar no deja restos", until(lambda: not sh(f"find {BASE} -name '.docfiles-parte*'"), 10) and names("a/fotos") == ["uno.txt"])
+    tap("Seleccionar fotos.zip")
+    tap("Más opciones", last=True)
+    tap("Extraer aquí")
+    tap("uno.txt: Conservar los dos", wait=15)
+    tap("Sustituir", last=True)
+    tap("Continuar")
+    ok("extrae combinando", until(lambda: text("a/fotos/uno.txt") == "del zip" and text("a/fotos/tres.txt") == "tres") and names("a/fotos") == ["tres.txt", "uno.txt"], str(names("a/fotos")))
+    ok("sin carpetas de paso", until(lambda: not sh(f"find {BASE} -name '.docfiles-parte*'"), 10))
+    tap("Deshacer")
+    ok("y se deshace", until(lambda: text("a/fotos/uno.txt") == "uno1" and names("a/fotos") == ["uno.txt"]), str(names("a/fotos")))
+    sh(f"rm -rf {R}")
 
 
 def new(text):
@@ -1445,6 +1563,35 @@ def _():
     # Los archivos ya están, pero la app aún los comprueba: cerrarla ahora sería cortar la copia.
     until(lambda: not find("Trabajos en marcha", wait=1), 40)
     time.sleep(3)
+
+
+@step("repetidos-smb")
+def _():
+    """En un servidor sin papelera."""
+    subprocess.run("sudo rm -rf /srv/smb/rep; sudo -u prueba mkdir -p /srv/smb/rep", shell=True, check=True)
+    hostwrite("/srv/smb/rep/acta.txt", "vieja")
+    sh(f"rm -rf {BASE}/rep; mkdir -p {BASE}/rep; printf nueva > {BASE}/rep/acta.txt")
+    def carry(how):
+        pruebas()
+        tap("rep")
+        tap("Seleccionar acta.txt")
+        tap(how)
+        tap("Barra lateral")
+        tap("MiSMB", last=True)
+        tap("rep")
+        tap("Pegar: 1 elemento", long=True)
+    carry("Copiar")
+    ok("avisa de que no hay papelera", find("no tiene papelera", part=True, wait=20))
+    shot("repetido-smb")
+    tap("Conservar los dos")
+    ok("conserva los dos", until(lambda: host("/srv/smb/rep/acta (2).txt") == "nueva", 30) and host("/srv/smb/rep/acta.txt") == "vieja")
+    carry("Cortar")
+    tap("Sustituir", wait=20)
+    ok("sustituye en el servidor", until(lambda: host("/srv/smb/rep/acta.txt") == "nueva" and not exists("rep/acta.txt"), 30), str(os.listdir("/srv/smb/rep")))
+    ok("sin restos", until(lambda: sorted(os.listdir("/srv/smb/rep")) == ["acta (2).txt", "acta.txt"], 10), str(os.listdir("/srv/smb/rep")))
+    ok("no ofrece deshacer lo que no puede", find("1 sustituido", part=True) and find("Deshacer", wait=1) is None)
+    subprocess.run("sudo rm -rf /srv/smb/rep", shell=True)
+    sh(f"rm -rf {BASE}/rep")
 
 
 @step("progreso")

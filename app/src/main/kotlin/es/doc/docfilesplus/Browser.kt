@@ -46,7 +46,8 @@ object Browser {
     class Locked(val item: RemoteItem, val again: Boolean, val enter: Boolean = false, val to: String = "", val keep: Boolean = false)
     /** APK guardados desde Aplicaciones, y lo que no se haya podido guardar. */
     class Saved(val folder: String, val items: List<RemoteItem>, val problems: List<String>)
-    class Clash(val names: List<String>, val total: Int, val keepBoth: () -> Unit, val skip: () -> Unit, val cancel: () -> Unit)
+    /** Lo que ya existe en el destino. La pantalla cambia lo elegido en cada uno y llama a [go] o a [cancel]. */
+    class Clash(val folder: String, val conflicts: List<Conflict>, val go: () -> Unit, val cancel: () -> Unit)
 
     private val main = Handler(Looper.getMainLooper())
     private val listers = Executors.newFixedThreadPool(3)
@@ -311,10 +312,20 @@ object Browser {
 
     fun closeTab(index: Int) {
         if (tabs.size == 1 || index !in tabs.indices) return
+        Prefs.setClosed(listOf(Disks.outside(tabs[index].path)) + Prefs.closed)
         tabs.removeAt(index)
         if (index < current || current == tabs.size) current--
         keepTabs()
         show(current)
+    }
+
+    /** Una pestaña en la carpeta de inicio. */
+    fun newTab() = addTab(Prefs.startFolder)
+
+    fun reopenTab() {
+        val path = Prefs.closed.firstOrNull() ?: return
+        Prefs.setClosed(Prefs.closed.drop(1))
+        addTab(path)
     }
 
     private fun keepTabs() = Prefs.setTabs(tabs.map { Disks.outside(it.path) })
@@ -512,7 +523,7 @@ object Browser {
         }
     }
 
-    private class Done(val from: RemoteItem, val to: String)
+    private class Done(val from: RemoteItem, val to: String, val replaced: Boolean = false)
 
     // Estas funciones se llaman desde el hilo de trabajo.
 
@@ -538,6 +549,11 @@ object Browser {
 
     private fun moveOne(context: Context, path: String, isDir: Boolean, to: String, watch: Watch) {
         val from = Disks.of(path)
+        // Lo ya extraído está en el mismo disco: basta con cambiarlo de sitio.
+        if (Disks.isStaged(path)) Disks.of(to).file(Paths.raw(to))?.let { place ->
+            if (place.exists()) throw EngineException("Ya existe «${place.name}»")
+            if (from.file(Paths.raw(path))!!.renameTo(place)) return
+        }
         if (Paths.place(path) == Paths.place(to)) {
             guard(context, path, to) { from.move(Paths.raw(path), isDir, Paths.raw(to)) }
         } else {
@@ -580,24 +596,31 @@ object Browser {
         }
         finishDeletion(context)
         clips.removeAll(list.toSet())
-        listers.execute {
-            val names = runCatching { Disks.names(to) }
-            main.post {
-                val taken = names.getOrElse {
-                    clips.addAll(0, list)
-                    alert = "No se ha podido leer el destino" to Session.explain(it)
-                    return@post changed()
-                }
-                val same = list.filter { it.item.name.lowercase() in taken && Paths.parent(it.item.path) != to }.toSet()
-                if (same.isEmpty()) transfer(context, list, to) else {
-                    clash = Clash(same.map { it.item.name }, list.size, { transfer(context, list, to) }, { transfer(context, list - same, to) }, {
-                        clips.addAll(0, list)
-                        changed()
-                    })
-                    changed()
+        val pending = list.filter { Paths.parent(it.item.path) != to }.map { it.item }
+        findConflicts(context, listOf(to to pending), { clips.addAll(0, list) }) { transfer(context, list, to, it) }
+    }
+
+    /** Mira qué hay ya en cada destino. Si no hay nada repetido sigue; si lo hay, lo pregunta antes de escribir nada. */
+    private fun findConflicts(context: Context, all: List<Pair<String, List<RemoteItem>>>, giveBack: () -> Unit, go: (List<Conflict>) -> Unit) {
+        val app = context.applicationContext
+        // Solo con carpetas puede tardar, y entonces se puede cancelar.
+        watched("Mirando lo que ya hay", app.takeIf { all.any { (_, items) -> items.any { it.isDir } } }, listers, { watch ->
+            runCatching {
+                all.flatMap { (to, items) -> Conflict.find(items, to, watch, Disks::list) }.also { found ->
+                    found.flatMap { it.all() }.forEach { it.locked = Disks.isRemote(it.there.path) && !it.there.isDir && Work.unsent(app, it.there.path) != null }
                 }
             }
-        }
+        }, { result ->
+            val found = result.getOrElse {
+                giveBack()
+                if (it is Cancelled) snack = Snack("Cancelado", null) else alert = "No se ha podido leer el destino" to Session.explain(it)
+                return@watched
+            }
+            if (found.isEmpty()) go(found) else clash = Clash(all.map { it.first }.toSet().singleOrNull().orEmpty(), found, { go(found) }, {
+                giveBack()
+                changed()
+            })
+        })
     }
 
     /** Veces que pasa cada byte: SMB y FTP se releen para comprobarlos, y de un sitio remoto a otro se baja y se sube. */
@@ -612,8 +635,57 @@ object Browser {
         return if (item.isDir) Disks.list(item.path).sumOf { weigh(it, watch) } else maxOf(item.size, 0)
     }
 
-    private fun transfer(context: Context, list: List<Clip>, to: String) {
-        if (list.isEmpty()) return
+    /** Lo que ocupa lo que de verdad se va a copiar: ni lo que se omite ni, al combinar, lo que ya está. */
+    private fun weigh(item: RemoteItem, conflict: Conflict?, watch: Watch): Long = when (conflict?.choice) {
+        Conflict.Choice.SKIP -> 0
+        Conflict.Choice.MERGE -> Disks.list(item.path).sumOf { child -> weigh(child, conflict.inside.firstOrNull { it.from.path == child.path }, watch) }
+        else -> weigh(item, watch)
+    }
+
+    /** Las operaciones de [Placing] sobre los sitios de verdad. */
+    private class Hands(val app: Context, val move: Boolean, val watch: Watch) : Placing.Work {
+        override fun list(path: String) = Disks.list(path)
+        override fun put(item: RemoteItem, to: String) =
+            if (move) moveOne(app, item.path, item.isDir, to, watch) else copyOne(app, item.path, item.isDir, to, watch)
+        override fun check(path: String) = clean(app, path)
+        override fun swap(step: String, path: String) {
+            val disk = Disks.of(path)
+            if (Disks.hasTrash(path)) {
+                removeOne(app, path, false)
+                try {
+                    disk.move(Paths.raw(step), false, Paths.raw(path))
+                } catch (e: Exception) {
+                    (disk as? LocalDisk)?.trash?.let { trash -> runCatching { trash.latest(Paths.raw(path))?.let(trash::restore) } }
+                    throw e
+                }
+                return
+            }
+            // Sin papelera, el de antes se aparta y no se borra hasta que el nuevo ocupa su sitio.
+            val folder = Paths.parent(path)
+            val names = Disks.names(folder)
+            val old = Paths.join(folder, Paths.free("${Paths.name(path)} (anterior)", true) { it.lowercase() in names })
+            guard(app, path, null) { disk.move(Paths.raw(path), false, Paths.raw(old)) }
+            try {
+                disk.move(Paths.raw(step), false, Paths.raw(path))
+            } catch (e: Exception) {
+                runCatching { disk.move(Paths.raw(old), false, Paths.raw(path)) }
+                throw e
+            }
+            disk.remove(Paths.raw(old), false)
+        }
+        override fun dropEmpty(path: String) {
+            when (val disk = Disks.of(path)) {
+                // Solo si sigue vacía: si ha llegado algo entretanto, se queda.
+                is LocalDisk -> disk.file(Paths.raw(path)).delete()
+                is NetDisk -> disk.drive.removeCopied(Paths.raw(path), true, emptyList())
+                else -> removeOne(app, path, true)
+            }
+        }
+    }
+
+    private fun transfer(context: Context, list: List<Clip>, to: String, conflicts: List<Conflict> = emptyList(), after: () -> Unit = {}) {
+        if (list.isEmpty()) return after()
+        val byPath = conflicts.associateBy { it.from.path }
         val app = context.applicationContext
         val clipOf = list.associateBy { Moving(if (it.unzip) Kind.UNZIP else if (it.move) Kind.MOVE else Kind.COPY, it.item.name, to, it) }
         val rows = clipOf.keys.toList()
@@ -625,27 +697,31 @@ object Browser {
             for ((row, clip) in clipOf) {
                 val item = clip.item
                 val instant = clip.move && Paths.place(item.path) == Paths.place(to)
-                row.total = if (instant) 0 else runCatching { weigh(item, watch) * passes(item.path, to) }.getOrDefault(0)
+                row.total = if (instant) 0 else runCatching { weigh(item, byPath[item.path], watch) * passes(item.path, to) }.getOrDefault(0)
             }
             val taken = runCatching { Disks.names(to).toMutableSet() }
             val done = ArrayList<Pair<Clip, Done>>()
             val problems = ArrayList<String>()
             val back = ArrayList<Clip>()
+            val emptied = ArrayList<String>()
+            var skipped = 0
             for ((row, clip) in clipOf) {
                 val item = clip.item
                 row.from = counted(watch)
                 counting = watch
+                val placing = Placing(Hands(app, clip.move, watch), clip.move, watch)
                 if (watch.cancelled) back += clip else runCatching {
-                    watch.check()
-                    val names = taken.getOrThrow()
-                    val target = Paths.join(to, Paths.free(item.name, item.isDir) { it.lowercase() in names })
-                    if (clip.move) moveOne(app, item.path, item.isDir, target, watch) else copyOne(app, item.path, item.isDir, target, watch)
-                    names += Paths.name(target).lowercase()
-                    done += clip to Done(item, target)
+                    placing.place(item, to, byPath[item.path], taken.getOrThrow())
                 }.onFailure {
                     back += clip
                     if (it !is Cancelled) problems += "${item.name}: ${Session.explain(it)}"
+                }.onSuccess {
+                    if (placing.problems.isNotEmpty()) back += clip
                 }
+                problems += placing.problems
+                emptied += placing.emptied
+                skipped += placing.skipped
+                done += placing.placed.map { clip to Done(it.from, it.to, it.replaced) }
                 main.post {
                     finished[side(row.kind)] += maxOf(row.total, 0)
                     moving.remove(row)
@@ -655,28 +731,50 @@ object Browser {
                 }
             }
             counting = null
-            Triple(done, problems, back)
-        }, { (done, problems, back) ->
+            Moved(done, problems, back, emptied, skipped)
+        }, { (done, problems, back, emptied, skipped) ->
             // Si la operación entera ha fallado antes de empezar, no debe quedar nada en la lista.
             moving.removeAll(rows.toSet())
             noteMoving()
-            clips.addAll(0, back)
-            done.forEach { (clip, d) -> if (clip.move) followed(d.from.path, d.to) }
-            refresh(list.map { Paths.parent(it.item.path) } + to)
+            clips.addAll(0, back.map { original(it) })
+            done.forEach { (clip, d) -> if (clip.move && !Disks.isStaged(d.from.path)) followed(d.from.path, d.to) }
+            emptied.forEach(Prefs::removed)
+            after()
+            refresh(list.map { Paths.parent(it.item.path) }.filter { !Disks.isStaged(it) } + to + done.map { Paths.parent(it.second.to) } + emptied.map(Paths::parent))
             if (done.isNotEmpty()) {
+                val replaced = done.count { it.second.replaced }
                 val word = if (zips) "Extraído" else if (done.all { it.first.move }) "Movido" else if (done.none { it.first.move }) "Copiado" else "Pegado"
-                val text = "$word en ${Disks.label(to)}: ${count(done.size)}"
+                val text = "$word en ${Disks.label(to)}: ${count(done.size)}" + (if (replaced > 0) ", ${plural(replaced, "sustituido")}" else "") + (if (skipped > 0) ", ${plural(skipped, "omitido")}" else "")
                 val back = {
-                    val (moved, copied) = done.partition { it.first.move }
-                    if (moved.isNotEmpty()) undo(app, moved.map { it.second }, true)
+                    val (moved, copied) = done.partition { it.first.move && !Disks.isStaged(it.second.from.path) }
+                    if (moved.isNotEmpty()) undo(app, moved.map { it.second }, true, emptied)
                     if (copied.isNotEmpty()) undo(app, copied.map { it.second }, false)
                 }
                 // Sin papelera, deshacer una copia la borra para siempre: solo se ofrece en el momento.
-                snack = if (Disks.hasTrash(to) || done.all { it.first.move }) undoable(text, back) else Snack(text, back)
+                snack = when {
+                    // Lo sustituido fuera del dispositivo no se puede traer de vuelta desde aquí.
+                    replaced > 0 && Disks.isRemote(to) -> Snack(if (Disks.hasTrash(to)) "$text. El anterior está en la papelera de ${Disks.find(to)?.label}" else text, null)
+                    Disks.hasTrash(to) || done.all { it.first.move } -> undoable(text, back)
+                    else -> Snack(text, back)
+                }
+            } else if (skipped > 0 && problems.isEmpty() && back.isEmpty()) {
+                snack = Snack("No se ha cambiado nada: ${plural(skipped, "omitido")}", null)
             }
             if (back.isNotEmpty() && problems.isEmpty() && done.isEmpty()) snack = Snack("Cancelado. Lo que falta sigue en el icono de ${if (zips) "extraer" else "pegar"}", null)
             report(problems)
         }, zips)
+    }
+
+    private data class Moved(val done: List<Pair<Clip, Done>>, val problems: List<String>, val back: List<Clip>, val emptied: List<String>, val skipped: Int)
+    private fun plural(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
+
+    /** De qué comprimido ha salido lo que espera en cada carpeta de paso. */
+    private val origins = java.util.concurrent.ConcurrentHashMap<String, RemoteItem>()
+    private fun original(clip: Clip) = origins[Paths.place(clip.item.path)]?.let { Clip(it, false, unzip = true) } ?: clip
+
+    private fun dropStaged(ids: List<String>) {
+        val disks = ids.mapNotNull { origins.remove(it); Disks.staged.remove(it) }
+        thread { disks.forEach { Parts.drop(it.root) } }
     }
 
     /** Pone los trabajos en la cola que se ve en el icono de la cabecera. */
@@ -749,11 +847,16 @@ object Browser {
         }
     }
 
-    private fun undo(context: Context, done: List<Done>, move: Boolean) = watched("Deshaciendo", context, { watch ->
+    private fun undo(context: Context, done: List<Done>, move: Boolean, emptied: List<String> = emptyList()) = watched("Deshaciendo", context, { watch ->
+        // Las carpetas que se quitaron al vaciarse, de fuera adentro.
+        emptied.sortedBy { it.length }.forEach { path -> runCatching { Disks.of(path).makeFolder(Paths.raw(path)) } }
         val undone = ArrayList<Done>()
         val problems = ArrayList<String>()
         for (d in done.asReversed()) {
             runCatching {
+                // Se busca antes de quitar el nuevo, que irá a la misma papelera.
+                val trash = (Disks.find(d.to) as? LocalDisk)?.trash
+                val old = if (d.replaced) trash?.latest(Paths.raw(d.to)) else null
                 if (move) {
                     if (d.from.name.lowercase() in Disks.names(Paths.parent(d.from.path)) && !d.from.path.equals(d.to, true)) {
                         throw EngineException("Ya hay otro con ese nombre en su sitio")
@@ -762,6 +865,7 @@ object Browser {
                 } else {
                     removeOne(context, d.to, d.from.isDir)
                 }
+                old?.let(trash!!::restore)
                 undone += d
             }.onFailure { problems += "${Paths.name(d.to)}: ${Session.explain(it)}" }
         }
@@ -1034,6 +1138,7 @@ object Browser {
         val label = if (items.size == 1) "Extrayendo «${items[0].name}»" else "Extrayendo ${items.size} archivos"
         watched(label, context, mover, { watch ->
             val made = ArrayList<Triple<String, String, Boolean>>()
+            val staged = ArrayList<Triple<String, String, Boolean>>()
             val locks = ArrayList<Locked>()
             val back = ArrayList<RemoteItem>()
             val problems = ArrayList<String>()
@@ -1043,7 +1148,11 @@ object Browser {
                 if (watch.cancelled) back += item else runCatching {
                     watch.check()
                     val out = unpack(app, item, row, password, watch)
-                    if (out == null) locks += Locked(item, password != null, to = row.to, keep = keep) else made += Triple(row.to, out.first, out.second)
+                    when {
+                        out == null -> locks += Locked(item, password != null, to = row.to, keep = keep)
+                        Disks.isStaged(out.first) -> staged += Triple(row.to, out.first, out.second)
+                        else -> made += Triple(row.to, out.first, out.second)
+                    }
                 }.onFailure {
                     back += item
                     if (it !is Cancelled) problems += (if (items.size == 1) "" else "${item.name}: ") + Session.explain(it)
@@ -1056,8 +1165,27 @@ object Browser {
                 }
             }
             counting = null
-            { extracted(app, made, locks, back, problems, keep) }
+            {
+                extracted(app, made, locks, back, problems, keep)
+                settle(app, staged, keep)
+            }
         }, { it() }, zips = true)
+    }
+
+    /** Lo extraído que coincide con algo de su carpeta: pregunta qué hacer y lo lleva a su sitio. */
+    private fun settle(context: Context, staged: List<Triple<String, String, Boolean>>, keep: Boolean) {
+        if (staged.isEmpty()) return
+        val groups = staged.groupBy({ it.first }) { (_, path, isDir) ->
+            val file = Disks.of(path).file(Paths.raw(path))!!
+            RemoteItem(file.name, path, isDir, if (isDir) -1 else file.length(), java.time.Instant.ofEpochMilli(file.lastModified()).toString())
+        }
+        val ids = staged.map { Paths.place(it.second) }
+        findConflicts(context, groups.toList(), {
+            if (keep) clips.addAll(0, ids.mapNotNull(origins::get).map { Clip(it, false, unzip = true) })
+            dropStaged(ids)
+        }) { conflicts ->
+            for ((to, items) in groups) transfer(context, items.map { Clip(it, move = true, unzip = true) }, to, conflicts) { dropStaged(items.map { Paths.place(it.path) }) }
+        }
     }
 
     private fun extracted(context: Context, made: List<Triple<String, String, Boolean>>, locks: List<Locked>, back: List<RemoteItem>, problems: List<String>, keep: Boolean) {
@@ -1077,7 +1205,7 @@ object Browser {
         report(problems)
     }
 
-    /** Extrae uno y dice dónde ha quedado, o null si pide contraseña. Si dentro hay más de un elemento, los pone en una carpeta. */
+    /** Extrae uno y dice dónde ha quedado, o null si pide contraseña. Si su nombre ya está ocupado, espera en una carpeta de paso. Si dentro hay más de un elemento, los pone en una carpeta. */
     private fun unpack(app: Context, item: RemoteItem, row: Moving, password: String?, watch: Watch): Pair<String, Boolean>? {
         val folder = row.to
         val disk = Disks.of(folder)
@@ -1105,8 +1233,18 @@ object Browser {
             val single = inside.singleOrNull()
             val whole = single ?: out
             val name = single?.name ?: Archives.baseName(item.name)
-            val taken = Disks.names(folder)
-            val target = Paths.join(folder, Paths.free(name, whole.isDirectory) { it.lowercase() in taken })
+            if (name.lowercase() in Disks.names(folder)) {
+                val id = Disks.STAGED + UUID.randomUUID().toString().take(8)
+                val root = Parts.make(out.parentFile.takeIf { it != temp } ?: app.cacheDir)
+                if (!root.mkdirs() || !whole.renameTo(File(root, name))) {
+                    Parts.drop(root)
+                    throw EngineException("No se ha podido preparar «$name»")
+                }
+                Disks.staged[id] = LocalDisk(id, "", root)
+                origins[id] = item
+                return "$id:$name" to File(root, name).isDirectory
+            }
+            val target = Paths.join(folder, name)
             val place = disk.file(Paths.raw(target))
             if (place == null) {
                 Transfer.store(whole, disk, Paths.raw(target), watch)

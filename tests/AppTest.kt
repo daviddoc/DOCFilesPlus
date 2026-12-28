@@ -41,6 +41,96 @@ fun appTests() {
         check(sum(item(SyncState.UPLOADING), item(SyncState.PENDING, id = "b"))!!.let { it.look == Status.Look.UPLOADING && it.count == 2 })
         check(sum(item(SyncState.UPLOADING), item(SyncState.ERROR, "algo raro", "b"), c)!!.let { it.look == f && it.count == 2 })
     }
+    // Las operaciones de verdad sobre un disco, con la posibilidad de que falle el paso que se pida.
+    class Hands(val disk: LocalDisk, val move: Boolean, val fail: String = "") : Placing.Work {
+        override fun list(path: String) = disk.list(Paths.raw(path))
+        override fun put(item: RemoteItem, to: String) {
+            if (fail == "put:" + item.name) throw java.io.IOException("no hay sitio")
+            if (move) disk.move(Paths.raw(item.path), item.isDir, Paths.raw(to)) else disk.duplicate(Paths.raw(item.path), item.isDir, Paths.raw(to), Watch())
+        }
+        override fun check(path: String) { if (fail == "check") throw java.io.IOException("cambios sin subir") }
+        override fun swap(step: String, path: String) {
+            if (fail == "swap") throw java.io.IOException("bloqueado")
+            disk.remove(Paths.raw(path), false)
+            disk.move(Paths.raw(step), false, Paths.raw(path))
+        }
+        override fun dropEmpty(path: String) { disk.file(Paths.raw(path)).delete() }
+    }
+    fun world(d: File): LocalDisk {
+        fun put(path: String, text: String, at: Long = 1_700_000_000_000) = File(d, path).run { parentFile.mkdirs(); writeText(text); setLastModified(at) }
+        put("de/acta.txt", "nueva", 1_700_000_100_000); put("a/acta.txt", "vieja")
+        put("de/igual.txt", "igual"); put("a/IGUAL.txt", "igual")
+        put("de/solo.txt", "solo")
+        put("de/fotos/uno.jpg", "uno nuevo", 1_700_000_100_000); put("a/fotos/uno.jpg", "uno viejo"); put("de/fotos/dos.jpg", "dos"); put("a/fotos/tres.jpg", "tres")
+        put("de/fotos/mayo/x.jpg", "x")
+        put("de/cosa", "archivo"); put("a/cosa/dentro.txt", "carpeta")
+        return LocalDisk("movil", "", d)
+    }
+    fun tree(d: File) = d.walkTopDown().filter { it.isFile && LocalTrash.FOLDER !in it.path }.associate { it.relativeTo(d).path to it.readText() }
+    fun run(disk: LocalDisk, move: Boolean, fail: String = "", choose: (List<Conflict>) -> Unit): Pair<Placing, List<String>> {
+        val items = disk.list("de").sortedBy { it.name }
+        val found = Conflict.find(items, "movil:a", Watch()) { disk.list(Paths.raw(it)) }
+        choose(found)
+        val placing = Placing(Hands(disk, move, fail), move, Watch())
+        val taken = disk.names("a").toMutableSet()
+        val errors = items.mapNotNull { item -> runCatching { placing.place(item, "movil:a", found.firstOrNull { it.from.path == item.path }, taken) }.exceptionOrNull()?.message }
+        return placing to errors
+    }
+    test("repetidos: qué se encuentra y qué se propone") { d ->
+        val disk = world(d)
+        val found = Conflict.find(disk.list("de"), "movil:a", Watch()) { disk.list(Paths.raw(it)) }.associateBy { it.from.name }
+        check(found.keys == setOf("acta.txt", "igual.txt", "fotos", "cosa")) { "${found.keys}" }
+        check(found["acta.txt"]!!.let { it.choice == Conflict.Choice.BOTH && it.age > 0 && !it.same && Conflict.Choice.REPLACE in it.options })
+        check(found["igual.txt"]!!.let { it.same && it.choice == Conflict.Choice.SKIP })
+        check(found["fotos"]!!.let { it.folders && it.choice == Conflict.Choice.MERGE && it.inside.map { i -> i.from.name } == listOf("uno.jpg") && Conflict.Choice.REPLACE !in it.options })
+        check(found["cosa"]!!.let { Conflict.Choice.REPLACE !in it.options && it.choice == Conflict.Choice.BOTH })
+        check(found["fotos"]!!.shown().size == 2)
+        Conflict.chooseAll(found.values.toList(), Conflict.Choice.REPLACE)
+        check(found["acta.txt"]!!.choice == Conflict.Choice.REPLACE && found["fotos"]!!.choice == Conflict.Choice.MERGE && found["fotos"]!!.inside[0].choice == Conflict.Choice.REPLACE && found["cosa"]!!.choice == Conflict.Choice.BOTH)
+        found["fotos"]!!.choice = Conflict.Choice.SKIP; check(found["fotos"]!!.shown().size == 1)
+        found["acta.txt"]!!.locked = true; check(Conflict.Choice.REPLACE !in found["acta.txt"]!!.options)
+        // Dos con el mismo nombre que vienen de carpetas distintas: solo se pregunta por el primero.
+        val twice = listOf(RemoteItem("acta.txt", "movil:de/acta.txt", false, 5, ""), RemoteItem("acta.txt", "movil:otra/acta.txt", false, 5, ""))
+        check(Conflict.find(twice, "movil:a", Watch()) { disk.list(Paths.raw(it)) }.size == 1)
+    }
+    test("repetidos: tal como se propone no se pierde ni cambia nada") { d ->
+        for (move in listOf(false, true)) {
+            val root = File(d, "$move"); val disk = world(root); val before = tree(root)
+            val (placing, errors) = run(disk, move) {}
+            val now = tree(root)
+            check(errors.isEmpty() && placing.problems.isEmpty() && placing.skipped == 1)
+            check(before.filterKeys { it.startsWith("a/") }.all { now[it.key] == it.value }) { "$now" }
+            check(now["a/acta (2).txt"] == "nueva" && now["a/fotos/uno (2).jpg"] == "uno nuevo" && now["a/fotos/dos.jpg"] == "dos" && now["a/fotos/mayo/x.jpg"] == "x" && now["a/cosa (2)"] == "archivo" && now["a/solo.txt"] == "solo") { "$now" }
+            // Al mover, lo omitido se queda donde estaba y la carpeta vaciada desaparece.
+            if (move) check(now.keys.filter { it.startsWith("de/") } == listOf("de/igual.txt") && !File(root, "de/fotos").exists() && placing.emptied == listOf("movil:de/fotos")) { "$now" }
+            else check(before.filterKeys { it.startsWith("de/") }.all { now[it.key] == it.value })
+        }
+    }
+    test("repetidos: sustituir manda el anterior a la papelera") { d ->
+        for (move in listOf(false, true)) {
+            val root = File(d, "$move"); val disk = world(root)
+            val (placing, errors) = run(disk, move) { Conflict.chooseAll(it, Conflict.Choice.REPLACE) }
+            val now = tree(root)
+            check(errors.isEmpty() && placing.placed.count { it.replaced } == 3) { "$errors ${placing.placed.count { it.replaced }}" }
+            check(now["a/acta.txt"] == "nueva" && now["a/fotos/uno.jpg"] == "uno nuevo" && now["a/fotos/tres.jpg"] == "tres" && now["a/cosa/dentro.txt"] == "carpeta" && now.keys.none { "(nuevo)" in it }) { "$now" }
+            check(File(root, "a").list()!!.contains("IGUAL.txt"))
+            val old = disk.trash.list().associate { it.origin to it }
+            check(old.keys == setOf("a/acta.txt", "a/IGUAL.txt", "a/fotos/uno.jpg")) { "${old.keys}" }
+            disk.remove("a/acta.txt", false); disk.trash.restore(old["a/acta.txt"]!!)
+            check(File(root, "a/acta.txt").readText() == "vieja")
+        }
+    }
+    test("repetidos: un fallo en cualquier paso no pierde ninguno de los dos") { d ->
+        for (move in listOf(false, true)) for (fail in listOf("put:acta.txt", "put:uno.jpg", "check", "swap")) {
+            val root = File(d, "$move$fail".replace(':', '-')); val disk = world(root); val before = tree(root)
+            val (placing, errors) = run(disk, move, fail) { Conflict.chooseAll(it, Conflict.Choice.REPLACE) }
+            val now = tree(root).values.toList() + disk.trash.list().map { File(root, "${LocalTrash.FOLDER}/${it.id}/contenido").readText() }
+            check(errors.isNotEmpty() || placing.problems.isNotEmpty()) { "$move $fail no avisa" }
+            for ((path, text) in before) check(text in now) { "$move $fail: se ha perdido $path" }
+            if (fail == "swap") check(tree(root).let { it["a/acta.txt"] == "vieja" && it["a/acta (nuevo).txt"] == "nueva" }) { "${tree(root)}" }
+            if (fail == "check") check(tree(root)["a/acta.txt"] == "vieja" && tree(root)["de/acta.txt"] == "nueva")
+        }
+    }
     test("extraer varios: solo comprimidos, y de un RAR partido la primera parte") {
         fun of(vararg names: String) = Archives.toExtract(names.map { RemoteItem(it.substringAfterLast('/'), "movil:$it", false, 1, "") }).map { it.path.removePrefix("movil:") }
         check(of("a.zip", "b.7z", "c.tar.gz", "d.RAR") == listOf("a.zip", "b.7z", "c.tar.gz", "d.RAR"))

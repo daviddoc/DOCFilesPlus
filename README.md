@@ -11,6 +11,7 @@ Gestor de archivos para Android con SMB, FTP y OneDrive. Su requisito principal 
 - Copiar y cortar llevan lo seleccionado al icono de pegar, y «Extraer en…», al de extraer. Los dos abren el mismo panel: aquí, en otra carpeta, vaciar, pestañas e historial.
 - Cada icono enseña su avance: porcentaje, velocidad, pausar y cancelar.
 - Extrae varios comprimidos a la vez, aunque sean de tipos distintos.
+- Si algo ya existe en el destino, pregunta antes de escribir: sustituir, conservar los dos u omitir, en cada archivo o en todos. Las carpetas se combinan. Lo sustituido va a la papelera.
 - Tirar de la lista hacia abajo la actualiza.
 - Vistas detallada, lista e iconos con miniaturas (imágenes, vídeos, audio, PDF y APK del dispositivo). Cada carpeta recuerda la suya.
 - Ordena por nombre, fecha, tamaño o tipo y agrupa por día en las carpetas que elijas: hoy, ayer, la semana pasada, el mes pasado…

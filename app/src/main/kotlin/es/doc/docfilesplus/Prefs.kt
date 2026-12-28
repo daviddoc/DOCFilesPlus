@@ -20,6 +20,9 @@ object Prefs {
         private set
     var tabs = listOf("onedrive:")
         private set
+    /** Las pestañas cerradas, la última primero. */
+    var closed = emptyList<String>()
+        private set
     var favorites = listOf<String>()
         private set
     var history = listOf<String>()
@@ -112,6 +115,7 @@ object Prefs {
 
     fun setStart(path: String) { startFolder = path; save() }
     fun setTabs(paths: List<String>) { if (paths != tabs) { tabs = paths; save() } }
+    fun setClosed(paths: List<String>) { closed = paths.take(CLOSED); save() }
     fun setSort(by: Sort, up: Boolean) { sort = by; ascending = up; save() }
     fun setEditor(ext: String, app: String?) { editors = if (app == null) editors - ext else editors + (ext to app); save() }
     fun forgetEditors() { editors = emptyMap(); save() }
@@ -144,6 +148,7 @@ object Prefs {
         startFolder = f(startFolder)
         favorites = favorites.map(::f)
         history = history.map(::f).distinct()
+        closed = closed.map(::f)
         val names = pins.mapKeys { f(it.key) }.toMutableMap()
         val folder = Paths.parent(from)
         names[folder]?.let { list ->
@@ -164,6 +169,7 @@ object Prefs {
     fun removed(path: String) {
         favorites = favorites.filterNot { Paths.inside(it, path) }
         history = history.filterNot { Paths.inside(it, path) }
+        closed = closed.filterNot { Paths.inside(it, path) }
         pins = pins.filterKeys { !Paths.inside(it, path) }
         views = views.filterKeys { !Paths.inside(it, path) }
         grouped = grouped.filterKeys { !Paths.inside(it, path) }
@@ -171,13 +177,14 @@ object Prefs {
     }
 
     private const val HISTORY = 30
+    private const val CLOSED = 10
     private const val VIEWS = 500
 
     /** Las rutas llevan delante el sitio: onedrive:, movil:… */
     fun write(): JSONObject = JSONObject()
         .put("app", "DOCFiles+").put("formato", 1)
         .put("inicio", startFolder)
-        .put("pestanas", paths(tabs)).put("favoritos", paths(favorites)).put("historial", paths(history))
+        .put("pestanas", paths(tabs)).put("cerradas", paths(closed)).put("favoritos", paths(favorites)).put("historial", paths(history))
         .put("fijados", JSONObject().also { o -> pins.forEach { (k, v) -> o.put(k, JSONArray(v)) } })
         .put("editores", JSONObject(editors))
         .put("orden", sort.name).put("ascendente", ascending)
@@ -204,6 +211,7 @@ object Prefs {
         fun path(s: String) = s.also { require(Paths.place(it).isNotEmpty()) { "Ruta no válida: $it" } }
         fun list(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.getString(it) }
         val newTabs = list(o.optJSONArray("pestanas")).map(::path).filter(::known).ifEmpty { listOf("onedrive:") }
+        val newClosed = list(o.optJSONArray("cerradas")).map(::path).filter(::known)
         val newFavorites = list(o.optJSONArray("favoritos")).map(::path).filter(::known)
         val newHistory = list(o.optJSONArray("historial")).map(::path).filter(::known)
         val pinned = o.optJSONObject("fijados") ?: JSONObject()
@@ -224,6 +232,7 @@ object Prefs {
         icons = Look.Icons.entries.firstOrNull { it.name == o.optString("iconos") } ?: Look.Icons.OWN
         startFolder = newStart
         tabs = newTabs
+        closed = newClosed
         favorites = newFavorites
         history = newHistory
         pins = newPins

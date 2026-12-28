@@ -116,13 +116,18 @@ object Disks {
     const val RECEIVED = "recibido"
     @Volatile var received: LocalDisk? = null
 
+    /** Lo ya extraído que espera a saber qué hacer con lo que hay en su sitio. */
+    val staged = java.util.concurrent.ConcurrentHashMap<String, LocalDisk>()
+    const val STAGED = "paso-"
+    fun isStaged(path: String) = path.startsWith(STAGED)
+
     /** La carpeta de un archivo. La de uno recibido es Descargas: ahí se deja lo que se saque de él. */
     fun folderOf(path: String) = if (Paths.place(path) == RECEIVED) "$LOCAL:Download" else Paths.parent(path)
 
     /** La carpeta donde está el comprimido, aunque esté dentro de otro. */
     fun outside(path: String): String = archives[Paths.place(path)]?.let { outside(folderOf(it.origin.path)) } ?: path
 
-    fun find(path: String): Disk? = Paths.place(path).let { id -> if (isArchive(id)) archives[id] else if (id == CLOUD) CloudDisk else if (id == RECEIVED) received else local.firstOrNull { it.id == id } ?: Servers.find(id)?.let(Servers::disk) }
+    fun find(path: String): Disk? = Paths.place(path).let { id -> if (isArchive(id)) archives[id] else if (isStaged(id)) staged[id] else if (id == CLOUD) CloudDisk else if (id == RECEIVED) received else local.firstOrNull { it.id == id } ?: Servers.find(id)?.let(Servers::disk) }
     fun of(path: String): Disk = find(path) ?: throw IOException("Ese almacenamiento no está conectado")
 
     fun isCloud(path: String) = Paths.place(path) == CLOUD

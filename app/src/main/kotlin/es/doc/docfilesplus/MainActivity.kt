@@ -1430,7 +1430,7 @@ class MainActivity : Screen(bare = true) {
             anchor,
             "Actualizar" to { Browser.reload() },
             Browser.lastUndo?.let { "Deshacer: $it" to { Browser.undoLast() } },
-            "Pestaña nueva" to { Browser.addTab() },
+            "Pestaña nueva" to { Browser.newTab() },
             if (Disks.isArchive(path)) null else (if (path in Prefs.favorites) "Quitar de favoritos" else "Añadir a favoritos") to {
                 Prefs.toggleFavorite(path)
                 render()
@@ -1634,6 +1634,7 @@ class MainActivity : Screen(bare = true) {
     override fun onDestroy() {
         // Si la pantalla se cierra con la pregunta abierta, cuenta como no contestada.
         lockDialog?.dismiss()
+        clashDialog?.dismiss()
         super.onDestroy()
     }
 
@@ -1674,10 +1675,13 @@ class MainActivity : Screen(bare = true) {
         }
     }
 
-    private fun tabMenu(anchor: View, index: Int) = menu(
+    private fun tabMenu(anchor: View, index: Int, side: Boolean = false) = menu(
         anchor,
-        "Duplicar" to { Browser.show(index); Browser.addTab() },
-        if (Browser.tabs.size == 1) null else "Cerrar" to { Browser.closeTab(index) },
+        "Duplicar" to { closeSidebar(); Browser.show(index); Browser.addTab() },
+        // En la barra lateral ya hay una equis para cerrarla.
+        if (Browser.tabs.size == 1 || side) null else "Cerrar" to { Browser.closeTab(index) },
+        Prefs.closed.firstOrNull()?.let { "Reabrir «${Disks.label(it)}»" to { closeSidebar(); Browser.reopenTab() } },
+        "Pestaña nueva" to { closeSidebar(); Browser.newTab() },
     )
 
     /** Como en DOCFiles: la extensión decide el archivo, la barra final hace una carpeta y se admiten rutas. */
@@ -1769,17 +1773,110 @@ class MainActivity : Screen(bare = true) {
         field.requestFocus()
     }
 
+    private var clashDialog: AlertDialog? = null
+
+    /** Lo que ya existe en el destino: con uno solo, tres botones; con varios, una lista y lo mismo para todos. */
     private fun showClash(clash: Browser.Clash) {
-        val names = clash.names.take(6).joinToString("\n") { "«$it»" }
-        val more = if (clash.names.size > 6) "\ny ${clash.names.size - 6} más" else ""
-        AlertDialog.Builder(this)
-            .setTitle("Ya hay algo con ese nombre")
-            .setMessage(names + more)
-            .setPositiveButton("Conservar los dos") { _, _ -> clash.keepBoth() }
-            .setNegativeButton("Cancelar") { _, _ -> clash.cancel() }
-            .setOnCancelListener { clash.cancel() }
-            .apply { if (clash.names.size < clash.total) setNeutralButton("Omitir esos") { _, _ -> clash.skip() } }
+        var going = false
+        val where = if (clash.folder.isEmpty()) "su carpeta" else "«${Disks.label(clash.folder)}»"
+        val files = clash.conflicts.flatMap { it.all() }.filter { !it.folders }
+        val only = clash.conflicts.singleOrNull()?.takeIf { it.inside.isEmpty() }
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun go() {
+            going = true
+            clashDialog?.dismiss()
+        }
+        // En SMB y FTP no hay papelera: lo que se sustituye no se puede recuperar.
+        if (files.any { !Disks.hasTrash(it.there.path) && Conflict.Choice.REPLACE in it.options }) {
+            column.addView(Ui.text(this, "${Disks.find(files[0].there.path)?.label} no tiene papelera: lo que sustituyas se borra para siempre.", 14f, Ui.BAD).apply { setPadding(dp(24), dp(10), dp(24), 0) })
+        }
+        if (only != null) {
+            column.addView(facts(only).apply { setPadding(dp(24), dp(10), dp(24), dp(10)) })
+            for (choice in only.options) {
+                column.addView(Ui.chip(this, choice.label, 0, if (choice == only.choice) Ui.ACCENT else Ui.CHIP) {
+                    only.choice = choice
+                    go()
+                }.apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(Ui.MATCH, dp(48)).apply { setMargins(dp(24), dp(4), dp(24), dp(4)) })
+            }
+        } else {
+            lateinit var rows: ClashRows
+            if (files.size > 1) {
+                column.addView(Ui.text(this, if (files.size < clash.conflicts.sumOf { it.all().size }) "Para todos los archivos" else "Para todos", 14f, Ui.DIM).apply { setPadding(dp(24), dp(10), dp(24), dp(2)) })
+                column.addView(HorizontalScrollView(this).apply {
+                    isHorizontalScrollBarEnabled = false
+                    addView(LinearLayout(context).apply {
+                        setPadding(dp(20), dp(2), dp(12), dp(8))
+                        for (choice in listOf(Conflict.Choice.REPLACE, Conflict.Choice.BOTH, Conflict.Choice.SKIP)) {
+                            addView(Ui.chip(context, choice.label, 0) {
+                                Conflict.chooseAll(clash.conflicts, choice)
+                                rows.refresh()
+                            })
+                        }
+                    })
+                })
+            }
+            rows = ClashRows(clash)
+            column.addView(ListView(this).apply {
+                divider = null
+                adapter = rows
+            }, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
+        }
+        val count = clash.conflicts.size
+        clashDialog = AlertDialog.Builder(this)
+            .setTitle(if (only != null) "Ya existe en $where" else if (count == 1) "«${clash.conflicts[0].from.name}» ya existe en $where" else "$count ya existen en $where")
+            .setView(column)
+            .apply { if (only == null) setPositiveButton("Continuar") { _, _ -> going = true } }
+            .setNegativeButton("Cancelar", null)
+            .setOnDismissListener {
+                clashDialog = null
+                if (going) clash.go() else clash.cancel()
+            }
             .show()
+    }
+
+    /** Nombre, y tamaño y fecha de los dos. */
+    private fun facts(conflict: Conflict): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        fun line(text: String, color: Int = Ui.DIM) = addView(Ui.text(context, text, 13f, color))
+        fun about(item: RemoteItem) = if (item.isDir) "carpeta" else listOf(moment(item, times), size(item.size)).filter { it.isNotEmpty() }.joinToString("  ·  ")
+        addView(Ui.text(context, conflict.from.name, 15.5f).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.MIDDLE })
+        when {
+            conflict.folders -> line("Las dos carpetas se juntan" + if (conflict.inside.isEmpty()) "; dentro no hay nada repetido" else "")
+            else -> {
+                line("Nuevo:  ${about(conflict.from)}" + if (conflict.age > 0) "  ·  más reciente" else "")
+                line("Ya hay:  ${about(conflict.there)}" + if (conflict.age < 0) "  ·  más reciente" else "")
+                if (conflict.same) line("Parecen iguales", Ui.GOOD)
+                if (conflict.locked) line("El que hay tiene cambios sin subir", Ui.WARN)
+            }
+        }
+    }
+
+    private inner class ClashRows(val clash: Browser.Clash) : BaseAdapter() {
+        private var shown = clash.conflicts.flatMap { it.shown() }
+        fun refresh() {
+            shown = clash.conflicts.flatMap { it.shown() }
+            notifyDataSetChanged()
+        }
+        override fun getCount() = shown.size
+        override fun getItem(position: Int) = shown[position]
+        override fun getItemId(position: Int) = position.toLong()
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val conflict = shown[position]
+            val nested = conflict !in clash.conflicts
+            return LinearLayout(this@MainActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(if (nested) 40 else 24), dp(8), dp(16), dp(8))
+                addView(facts(conflict).apply {
+                    if (nested) addView(Ui.text(context, "En ${Disks.show(Paths.parent(conflict.there.path))}", 13f, Ui.DIM), 1)
+                }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+                addView(Ui.chip(context, "${conflict.choice.label} ▾", 0) {}.apply {
+                    contentDescription = "${conflict.from.name}: ${conflict.choice.label}"
+                    setOnClickListener { chip ->
+                        menu(chip, *conflict.options.map { option -> option.label to { conflict.choice = option; refresh() } }.toTypedArray())
+                    }
+                })
+            }
+        }
     }
 
     private fun share() = Browser.share(this) { files ->
@@ -1977,6 +2074,7 @@ class MainActivity : Screen(bare = true) {
                 Browser.show(i)
             }
             row.setPadding(dp(16), 0, dp(4), 0)
+            row.setOnLongClickListener { tabMenu(it, i, side = true); true }
             if (Browser.tabs.size > 1) {
                 row.addView(Ui.button(this, R.drawable.ic_close, "Cerrar la pestaña") { Browser.closeTab(i) }, LinearLayout.LayoutParams(dp(46), dp(46)))
             }
@@ -1984,7 +2082,7 @@ class MainActivity : Screen(bare = true) {
         }
         column.addView(Ui.row(this, R.drawable.ic_plus, "Pestaña nueva") {
             closeSidebar()
-            Browser.addTab()
+            Browser.newTab()
         })
         column.addView(Ui.line(this))
 

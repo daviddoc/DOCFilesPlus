@@ -22,6 +22,7 @@ Se abre con el botón de arriba a la izquierda. De arriba abajo tiene las pesta�
 
 ## Pestañas
 - **Nueva:** barra lateral → «Pestaña nueva», o mantén pulsada una carpeta de la ruta o un favorito y elige «Abrir en pestaña nueva».
+- **Más opciones:** mantén pulsada una pestaña para duplicarla, cerrarla, reabrir la última que cerraste o abrir una nueva en tu carpeta de inicio. En la barra lateral, igual.
 - **Cambiar:** desliza la lista a los lados o toca la pestaña.
 - **Dónde se ven:** en Ajustes → Pestañas. Pueden ir abajo, arriba o solo en la barra lateral.
 
@@ -61,7 +62,19 @@ Mientras se copia, el icono de pegar es un cuadrado que se llena con el porcenta
 - Si Android cierra la app a mitad, al volver te avisa de lo que se quedó sin copiar.
 
 ## Si ya hay algo con ese nombre
-Nunca se sobrescribe sin preguntar. Al mover, el original solo se quita cuando la copia está comprobada.
+Pregunta antes de escribir nada, al copiar, al mover y al extraer. En cada archivo, o en todos a la vez, eliges:
+
+- **Sustituir:** el anterior va a la papelera, y solo cuando el nuevo ya está entero a su lado.
+- **Conservar los dos:** el nuevo se guarda con un número, como `acta (2).txt`.
+- **Omitir:** ese no se copia. Al mover, se queda donde estaba.
+
+De entrada nada se sustituye. Si dos archivos tienen el mismo tamaño y la misma fecha, propone omitirlo.
+
+Dos **carpetas** con el mismo nombre se combinan: se juntan y lo repetido de dentro sale también en la lista.
+
+- En el móvil, «Deshacer» recupera lo sustituido. En las nubes está en la papelera de su web.
+- **En SMB y FTP no hay papelera:** lo que sustituyas se borra para siempre, y se avisa en rojo.
+- Un archivo con cambios sin subir no se puede sustituir hasta que se suban.
 
 ## Guardar algo desde otra app
 En la otra app, toca **Compartir** y elige DOCFiles+. Vale para textos y para archivos de cualquier tipo, uno o varios.
