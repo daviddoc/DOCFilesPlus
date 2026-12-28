@@ -76,6 +76,8 @@ Dos **carpetas** con el mismo nombre se combinan: se juntan y lo repetido de den
 - **En SMB y FTP no hay papelera:** lo que sustituyas se borra para siempre, y se avisa en rojo.
 - Un archivo con cambios sin subir no se puede sustituir hasta que se suban.
 
+@captura repetidos: Elegir en cada archivo o en todos
+
 ## Guardar algo desde otra app
 En la otra app, toca **Compartir** y elige DOCFiles+. Vale para textos y para archivos de cualquier tipo, uno o varios.
 
