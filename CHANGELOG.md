@@ -4,6 +4,20 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ## [Sin publicar]
 
+### Nuevas funcionalidades
+
+- **Extraer tiene su propio icono**, a la izquierda del de pegar, con cuántos comprimidos esperan y el porcentaje. Lo copiado y lo que hay por extraer ya no se mezclan. Comprimir enseña ahí su avance.
+- **Extraer varios comprimidos a la vez**, aunque sean de tipos distintos. Si uno falla o pide contraseña, los demás siguen.
+
+### Mejoras
+
+- Los dos iconos abren el mismo panel: dejarlo aquí, ir a otra carpeta, vaciar, pestañas e historial. «Extraer en…» lo abre directamente.
+- Al guardar un APK desde Aplicaciones, un aviso dice cómo se llama y «Ver en Descargas» lleva hasta él. Avisa aunque salgas de esa pantalla.
+
+### Correcciones de errores
+
+- Los APK guardados desde Aplicaciones llevaban la fecha en que se instaló la app y se perdían entre lo antiguo de Descargas. Ahora llevan la de hoy.
+
 ## [1.5.0] - 2026-12-27
 
 ### Nuevas funcionalidades

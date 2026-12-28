@@ -41,6 +41,15 @@ fun appTests() {
         check(sum(item(SyncState.UPLOADING), item(SyncState.PENDING, id = "b"))!!.let { it.look == Status.Look.UPLOADING && it.count == 2 })
         check(sum(item(SyncState.UPLOADING), item(SyncState.ERROR, "algo raro", "b"), c)!!.let { it.look == f && it.count == 2 })
     }
+    test("extraer varios: solo comprimidos, y de un RAR partido la primera parte") {
+        fun of(vararg names: String) = Archives.toExtract(names.map { RemoteItem(it.substringAfterLast('/'), "movil:$it", false, 1, "") }).map { it.path.removePrefix("movil:") }
+        check(of("a.zip", "b.7z", "c.tar.gz", "d.RAR") == listOf("a.zip", "b.7z", "c.tar.gz", "d.RAR"))
+        check(of("a.zip", "nota.md").isEmpty() && of("nota.md").isEmpty() && of().isEmpty())
+        check(of("x.part2.rar", "x.part1.rar", "x.part10.rar", "y.zip") == listOf("x.part1.rar", "y.zip"))
+        check(of("uno/x.part1.rar", "dos/x.part2.rar") == listOf("uno/x.part1.rar", "dos/x.part2.rar"))
+        check(of("v.rar", "v.r00", "v.r01") == listOf("v.rar") && of("v.r00").isEmpty() && of("w.rar", "v.r00").isEmpty())
+        check(Archives.toExtract(listOf(RemoteItem("carpeta.zip", "movil:carpeta.zip", true, 0, ""))).isEmpty())
+    }
     test("recibir: nombres que da otra app") {
         fun n(said: String, type: String? = null) = Archives.nameFor(said, type)
         check(n("fotos.zip") == "fotos.zip" && n("copia.tar.gz", "application/gzip") == "copia.tar.gz")

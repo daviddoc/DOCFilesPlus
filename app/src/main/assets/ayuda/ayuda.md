@@ -40,17 +40,19 @@ Cada carpeta de la ruta se toca para ir a ella. Si no cabe, se desliza. Mantener
 1. Selecciona tocando los iconos.
 2. Toca **Copiar** o **Cortar** en la barra de abajo. Aparece un icono de pegar en la cabecera, con cuántos elementos llevas.
 3. Ve a la carpeta de destino.
-4. **Mantén pulsado** el icono de pegar para pegarlo todo. Si solo lo **tocas**, ves la lista y pegas de uno en uno.
+4. **Mantén pulsado** el icono de pegar para pegarlo todo ahí.
+
+Si solo lo **tocas**, se abre su panel: pegar aquí, ir a otra carpeta, vaciarlo, y tus pestañas y últimas carpetas para pegar en ellas de un toque. Tocar un archivo de la lista pega solo ese.
 
 @captura seleccion: Dos archivos seleccionados
 
 ## Sin salir de la carpeta
-Mantén pulsado **Copiar** o **Cortar**: sale un menú con tus pestañas y las últimas carpetas. Toca una y se copia ahí, sin moverte de donde estás.
+Mantén pulsado **Copiar** o **Cortar**: sale el panel con tus pestañas y las últimas carpetas. Toca una y se copia ahí, sin moverte de donde estás.
 
 @captura copiar-en: Elegir el destino con una pulsación larga
 
 ## Ver el avance, pausar y cancelar
-Mientras se copia, el icono de la cabecera es un cuadrado que se llena con el porcentaje. Tócalo para ver cada archivo, la velocidad y los botones de pausar y cancelar. Puedes seguir usando la app.
+Mientras se copia, el icono de pegar es un cuadrado que se llena con el porcentaje. Tócalo para ver cada archivo, la velocidad y los botones de pausar y cancelar. Puedes seguir usando la app.
 
 @captura avance: Avance de una copia
 
@@ -209,9 +211,20 @@ Selecciona varios y toca el lápiz. Puedes buscar y reemplazar, numerar, o inser
 - **Comprimir:** selecciona y toca la caja. Puedes elegir ZIP o 7Z y poner contraseña. Si la **mantienes pulsada**, crea un ZIP sin preguntar nada.
 - **Mirar dentro:** toca un ZIP, 7Z, RAR, TAR o TAR.GZ y se abre como una carpeta.
 - **Sacar solo una parte:** entra, selecciona y toca «Extraer».
-- **Sacarlo todo:** entra y toca «Extraer todo», o selecciónalo y elige **⋮** → «Extraer aquí» o «Extraer en…» para otra carpeta.
+- **Sacarlo todo:** entra y toca «Extraer todo», o selecciónalo y elige **⋮** → «Extraer aquí» o «Extraer en…». Vale para varios a la vez, aunque sean de tipos distintos.
+
+Si dentro hay varios elementos sueltos, van a una carpeta con el nombre del comprimido.
 
 @captura comprimido: Dentro de un ZIP
+
+## Extraer en otra carpeta
+«Extraer en…» abre el panel de extraer, que tiene su propio icono en la cabecera, a la izquierda del de pegar.
+
+- **Extraer aquí:** en la carpeta que estás viendo.
+- **Una pestaña o una carpeta del historial:** se extrae en ella con un toque.
+- **En otra carpeta:** el panel se cierra para que vayas a ella. Al llegar, mantén pulsado el icono azul.
+
+El icono enseña cuántos esperan y, al extraer o comprimir, el porcentaje. Si uno falla o pide una contraseña que no das, los demás siguen y ese se queda en el icono.
 
 ## Un comprimido descargado con el navegador
 Al abrir la descarga, elige DOCFiles+. Puedes explorarlo sin extraerlo, extraerlo en su carpeta o en otra, o copiarlo a donde quieras.
@@ -273,6 +286,7 @@ En el móvil, mantener pulsado **Borrar** elimina sin pasar por la papelera. Sie
 |Un nombre|Lo selecciona|
 |Copiar o Cortar|Eliges el destino sin moverte|
 |El icono de pegar|Pega todo aquí|
+|El icono de extraer|Extrae todo aquí|
 |Comprimir|Crea un ZIP sin preguntar|
 |Borrar|Borra para siempre, preguntando. Solo en el móvil|
 |Una carpeta de la ruta|Pestaña nueva, favoritos o copiar la ruta|
