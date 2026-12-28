@@ -4,6 +4,8 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ## [Sin publicar]
 
+## [1.6.0] - 2026-12-28
+
 ### Nuevas funcionalidades
 
 - **Extraer tiene su propio icono**, a la izquierda del de pegar, con cuántos comprimidos esperan y el porcentaje. Lo copiado y lo que hay por extraer ya no se mezclan. Comprimir enseña ahí su avance.
