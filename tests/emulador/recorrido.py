@@ -2470,11 +2470,12 @@ def _():
             time.sleep(1)
 
         # En el borde: en el centro está el botón de conectar OneDrive.
-        sh("input tap 30 500")
+        sh("input tap 200 500")
         time.sleep(1)
         open_in("origen")
-        sh("input tap 30 1900")
+        sh("input tap 200 1900")
         time.sleep(1)
+        shot("paneles-segundo")
         open_in("llegada")
         ups = [box(a) for a in nodes() if a["content-desc"] == "Subir una carpeta"]
         ok("en vertical hay dos paneles, uno encima del otro", len(ups) == 2 and ups[1][1] > ups[0][1] + 500, str(ups))
