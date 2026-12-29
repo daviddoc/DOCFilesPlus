@@ -234,6 +234,8 @@ Si dentro hay varios elementos **sueltos**, lo dice y eliges:
 - **Sueltos aquí:** en la misma carpeta. Si alguno ya existe, pregunta si sobrescribirlo. Sirve para actualizar archivos con los de un ZIP.
 - **En una carpeta:** en una nueva con el nombre del comprimido.
 
+@captura sueltos: Un comprimido con archivos sueltos
+
 @captura comprimido: Dentro de un ZIP
 
 ## Extraer en otra carpeta

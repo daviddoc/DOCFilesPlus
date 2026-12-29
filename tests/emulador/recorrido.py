@@ -614,6 +614,7 @@ def _():
     tap("Subir una carpeta")
     tap("carpeta")
     tap("Por extraer", part=True, long=True)
+    tap("En una carpeta", wait=15)
     ok("o se extrae en cualquier otra con el icono de extraer", until(lambda: exists("carpeta/Material del curso/leeme.txt")), sh(f"ls {BASE}/carpeta"))
     # Una dirección que apunta dentro de DOCFiles+ no se abre.
     home()
