@@ -7,7 +7,6 @@ import org.json.JSONObject
 
 /** Ajustes y listas de la persona. Se guardan al momento y se pueden exportar. */
 object Prefs {
-    enum class Sort { NAME, SIZE, DATE, TYPE }
     /** Las de DOCFiles de escritorio. [cell] es el ancho mínimo de cada elemento; 0, uno por fila. */
     enum class View(val label: String, val cell: Int) {
         DETAILS("Detallada", 0), LIST("Lista", 170), ICONS("Iconos", 104), BIG("Iconos grandes", 168)
@@ -40,23 +39,23 @@ object Prefs {
     var foldersFirst = true
     var showHidden = false
 
-    /** Carpetas que se ven agrupadas por día, y si en ellas lo antiguo va primero. */
-    private var grouped = mapOf<String, Boolean>()
+    /** Carpetas que se ven agrupadas por fecha, y cómo van dentro de cada grupo. */
+    private var grouped = mapOf<String, Pair<Sort, Boolean>>()
     fun isGrouped(folder: String) = folder in grouped
 
-    /** El orden general, salvo en las carpetas agrupadas, que van siempre por fecha. */
-    fun sortOf(folder: String) = if (isGrouped(folder)) Sort.DATE else sort
-    fun isAscending(folder: String) = grouped[folder] ?: ascending
+    /** El orden general, salvo en las carpetas agrupadas, que tienen el suyo. */
+    fun sortOf(folder: String) = grouped[folder]?.first ?: sort
+    fun isAscending(folder: String) = grouped[folder]?.second ?: ascending
 
-    fun setGrouped(folder: String, on: Boolean, up: Boolean = false) {
-        grouped = if (on) ((grouped - folder).toList() + (folder to up)).takeLast(VIEWS).toMap() else grouped - folder
+    /** Al agrupar, lo último arriba también dentro de cada grupo. */
+    fun setGrouped(folder: String, on: Boolean, by: Sort = Sort.DATE, up: Boolean = false) {
+        grouped = if (on) ((grouped - folder).toList() + (folder to (by to up))).takeLast(VIEWS).toMap() else grouped - folder
         save()
     }
 
-    /** En una carpeta agrupada, el sentido de la fecha es solo suyo. Otro orden deja de agruparla. */
+    /** En una carpeta agrupada, el orden es solo suyo y ordena dentro de cada grupo. */
     fun setSortIn(folder: String, by: Sort, up: Boolean) {
-        if (isGrouped(folder) && by == Sort.DATE) return setGrouped(folder, true, up)
-        grouped = grouped - folder
+        if (isGrouped(folder)) return setGrouped(folder, true, by, up)
         setSort(by, up)
     }
 
@@ -188,7 +187,7 @@ object Prefs {
         .put("fijados", JSONObject().also { o -> pins.forEach { (k, v) -> o.put(k, JSONArray(v)) } })
         .put("editores", JSONObject(editors))
         .put("orden", sort.name).put("ascendente", ascending)
-        .put("agrupadas", JSONObject().also { o -> grouped.forEach { (k, v) -> if (!Disks.isArchive(k)) o.put(k, v) } })
+        .put("agrupadas", JSONObject().also { o -> grouped.forEach { (k, v) -> if (!Disks.isArchive(k)) o.put(k, if (v.first == Sort.DATE) v.second else "${v.first.name} ${v.second}") } })
         .put("vista", view.name).put("vistas", JSONObject().also { o -> views.forEach { (k, v) -> if (!Disks.isArchive(k)) o.put(k, v.name) } })
         .put("carpetasPrimero", foldersFirst).put("ocultos", showHidden).put("conexiones", showConnections)
         .put("historialEnTira", stripHistory).put("letra", textSize).put("lugarPestanas", tabsPlace.name)
@@ -223,7 +222,11 @@ object Prefs {
         val seen = o.optJSONObject("vistas") ?: JSONObject()
         val newViews = seen.keys().asSequence().filter(::known).associate { path(it) to view(seen.getString(it)) }
         val days = o.optJSONObject("agrupadas") ?: JSONObject()
-        val newGrouped = days.keys().asSequence().filter(::known).associate { path(it) to days.getBoolean(it) }
+        val newGrouped = days.keys().asSequence().filter(::known).associate { key ->
+            // Un sí o un no es de cuando dentro de los grupos solo se ordenaba por fecha.
+            val kept = days.get(key).toString().split(" ")
+            path(key) to ((Sort.entries.firstOrNull { it.name == kept[0] } ?: Sort.DATE) to kept.last().toBoolean())
+        }
         val newStart = path(o.optString("inicio", "onedrive:")).takeIf(::known) ?: "onedrive:"
         val newPlace = TabsPlace.valueOf(o.optString("lugarPestanas", TabsPlace.BOTTOM.name))
 

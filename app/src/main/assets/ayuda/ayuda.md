@@ -191,12 +191,14 @@ Por ejemplo, `acta :doc :2026` encuentra los documentos de este año con «acta�
 ## Orden y vista
 El botón de ordenar tiene todos los órdenes y las vistas a un toque: detallada, lista, iconos e iconos grandes. **La vista es de cada carpeta**; el orden es el mismo para todas.
 
+Lo cambiado hace menos de una hora dice «Ahora mismo» o «Hace 7 minutos», y después la fecha.
+
 @captura ordenar: Orden, agrupación y vista
 
-## Agrupar por día en una carpeta
-En ese mismo menú, «Agrupar esta carpeta por día» separa lo de hoy, ayer, la semana pasada… **Solo afecta a la carpeta en la que estás**, que pasa a ordenarse por fecha. La casilla de cada grupo lo selecciona entero.
+## Agrupar por fecha en una carpeta
+En ese mismo menú, «Agrupar esta carpeta por fecha» la reparte en Hoy, Ayer, Esta semana, La semana pasada, Este mes, El mes pasado y, más atrás, por meses, con lo último arriba. **Solo afecta a la carpeta en la que estás**, y el orden que elijas en ella va por dentro de cada grupo. La casilla de cada grupo lo selecciona entero.
 
-@captura agrupada: Una carpeta agrupada por día
+@captura agrupada: Una carpeta agrupada por fecha
 
 ## Tema, color de las carpetas e iconos
 Están en Ajustes → Aspecto y se cambian por separado.

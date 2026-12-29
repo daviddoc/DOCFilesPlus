@@ -15,7 +15,7 @@ Gestor de archivos para Android con SMB, FTP y OneDrive. Su requisito principal 
 - Si un comprimido trae archivos sueltos, se dejan en la misma carpeta o en una con su nombre.
 - Tirar de la lista hacia abajo la actualiza.
 - Vistas detallada, lista e iconos con miniaturas (imágenes, vídeos, audio, PDF y APK del dispositivo). Cada carpeta recuerda la suya.
-- Ordena por nombre, fecha, tamaño o tipo y agrupa por día en las carpetas que elijas: hoy, ayer, la semana pasada, el mes pasado…
+- Ordena por nombre, fecha, tamaño o tipo y agrupa por fecha en las carpetas que elijas: hoy, ayer, esta semana, la semana pasada, este mes, el mes pasado… Lo recién cambiado dice «Ahora mismo» o «Hace 7 minutos».
 - Filtra al escribir y, con Intro, busca en las subcarpetas. Entiende los mismos datos que DOCFiles: `:hoy`, `:7d`, `:2026-11`, `:foto`, `>10mb`, `<500kb`, `informes/`. Se combinan con el nombre: `acta :doc :2026`.
 - Busca en la red equipos con SMB o FTP. En FTP usa la conexión cifrada si el servidor la ofrece y, si no, avisa.
 - Copia y mueve entre el móvil, sus tarjetas, OneDrive y los servidores. Al mover, el original solo se quita cuando la copia está comprobada.

@@ -8,11 +8,15 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 - **Los iconos de la app son los de Breeze**, con el grosor de los anteriores.
 - **Dentro de un comprimido**, la pestaña y la ruta salen en ámbar y con su icono, como en DOCFiles de escritorio.
+- **Las fechas, como en DOCFiles de escritorio:** lo cambiado hace menos de una hora dice «Ahora mismo» o «Hace 7 minutos». Los grupos son Hoy, Ayer, Esta semana, La semana pasada, Este mes, El mes pasado y, más atrás, por meses.
+- En una carpeta agrupada, cambiar el orden ya no la desagrupa: ordena dentro de cada grupo.
+- Al ordenar por fecha, las carpetas también van por fecha, y no siempre de la A a la Z.
 - En la barra de abajo, Borrar va en rojo y ⋮ a la derecha del todo. Comprimir pasa al menú ⋮.
 - Al sobrescribir o combinar se ve la ruta de cada archivo, como «tres/dos/uno.xlsx», y no solo su nombre.
 
 ### Correcciones de errores
 
+- Ordenar por fecha podía fallar por unas horas cuando una nube da la hora con otro huso.
 - Con la letra grande del móvil se cortaba el texto de algunos botones al sobrescribir y combinar.
 
 ## [1.8.0] - 2026-12-29

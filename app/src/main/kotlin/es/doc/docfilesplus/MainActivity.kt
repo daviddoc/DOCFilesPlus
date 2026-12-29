@@ -185,6 +185,7 @@ class MainActivity : Screen(bare = true) {
         isResumedNow = true
         readWork()
         render()
+        adapter.tellDates()
     }
 
     override fun onPause() {
@@ -580,21 +581,21 @@ class MainActivity : Screen(bare = true) {
                 ellipsize = TextUtils.TruncateAt.END
                 if (on) compoundDrawablesRelative[0]?.setTint(Color.WHITE)
             }
-        fun order(label: String, by: Prefs.Sort, up: Boolean) = option(label, 0, Prefs.sortOf(here) == by && Prefs.isAscending(here) == up) {
+        fun order(label: String, by: Sort, up: Boolean) = option(label, 0, Prefs.sortOf(here) == by && Prefs.isAscending(here) == up) {
             Prefs.setSortIn(here, by, up)
             closePanel()
             render()
         }
         heading("Ordenar por")
-        pair(order("Nombre A-Z", Prefs.Sort.NAME, true), order("Nombre Z-A", Prefs.Sort.NAME, false))
-        pair(order("Fecha: recientes", Prefs.Sort.DATE, false), order("Fecha: antiguos", Prefs.Sort.DATE, true))
-        pair(order("Tamaño: mayor", Prefs.Sort.SIZE, false), order("Tamaño: menor", Prefs.Sort.SIZE, true))
-        pair(order("Tipo A-Z", Prefs.Sort.TYPE, true), order("Tipo Z-A", Prefs.Sort.TYPE, false))
+        pair(order("Nombre A-Z", Sort.NAME, true), order("Nombre Z-A", Sort.NAME, false))
+        pair(order("Fecha: recientes", Sort.DATE, false), order("Fecha: antiguos", Sort.DATE, true))
+        pair(order("Tamaño: mayor", Sort.SIZE, false), order("Tamaño: menor", Sort.SIZE, true))
+        pair(order("Tipo A-Z", Sort.TYPE, true), order("Tipo Z-A", Sort.TYPE, false))
         body.addView(Ui.line(this))
         val grouped = Prefs.isGrouped(here)
         pair(
-            option("Agrupar esta carpeta por día", if (grouped) R.drawable.ic_check else 0, grouped) {
-                // Solo en esta carpeta, que pasa a ordenarse por fecha. Las demás siguen como estaban.
+            option("Agrupar esta carpeta por fecha", if (grouped) R.drawable.ic_check else 0, grouped) {
+                // Solo en esta carpeta. Las demás siguen como estaban.
                 Prefs.setGrouped(here, !grouped)
                 closePanel()
                 render()
@@ -1169,9 +1170,25 @@ class MainActivity : Screen(bare = true) {
             row.note.visibility = if (row.note.text.isEmpty()) View.GONE else View.VISIBLE
             row.size.text = if (item.isDir) "" else size(item.size)
             row.size.visibility = if (item.isDir) View.GONE else View.VISIBLE
-            row.date.text = moment(item, dates)
+            tellDate(row)
             view.setBackgroundColor(if (on) Ui.SELECTED else if (line.dark) Ui.ODD else Ui.BACKGROUND)
             row.line.visibility = if (line.last) View.VISIBLE else View.GONE
+        }
+
+        /** «Ahora mismo» no puede quedarse puesto: se cambia a su hora, sin rehacer la lista. */
+        val tick = Runnable { tellDates() }
+
+        fun tellDates() {
+            list.removeCallbacks(tick)
+            if (isResumedNow) for (i in 0 until list.childCount) (list.getChildAt(i).tag as? Row)?.let(::tellDate)
+        }
+
+        private fun tellDate(row: Row) {
+            val item = row.item
+            val fresh = Days.fresh(item.time)
+            row.date.write(fresh ?: moment(item, dates))
+            row.date.setTextColor(if (fresh != null) Ui.TEXT else Ui.DIM)
+            if (fresh != null) list.postDelayed(tick, Days.next(item.time!!))
         }
 
         private fun fillCell(view: View, item: RemoteItem) {

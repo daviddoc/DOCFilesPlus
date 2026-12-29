@@ -6,13 +6,12 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.TextStyle
-import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 /** Día en que cambió, o null si no se sabe. */
 fun RemoteItem.day(zone: ZoneId = ZoneId.systemDefault()): LocalDate? =
-    runCatching { Instant.parse(modified).atZone(zone).toLocalDate() }.getOrNull()
+    time?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
 
 /**
  * Lo escrito en el filtro, con las mismas reglas que DOCFiles de escritorio: palabras del nombre y, entre
@@ -176,38 +175,84 @@ class Query(text: String, today: LocalDate = LocalDate.now(), private val zone: 
     }
 }
 
-/** Reparte una lista, ya ordenada, por cuándo cambió cada cosa. */
+enum class Sort { NAME, SIZE, DATE, TYPE }
+
+/** Las fechas de las listas, con las mismas reglas que DOCFiles de escritorio. */
 object Days {
     private val spanish = Locale("es", "ES")
 
-    fun title(day: LocalDate?, today: LocalDate): String {
-        if (day == null) return "Sin fecha"
-        val ago = ChronoUnit.DAYS.between(day, today)
+    /** El grupo de una fecha: su orden, de lo más nuevo a lo más viejo, y cómo se llama. */
+    fun group(day: LocalDate?, today: LocalDate): Pair<Int, String> {
+        if (day == null) return Int.MAX_VALUE to "Sin fecha"
+        // La semana empieza el lunes.
         val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val months = (today.year - day.year) * 12 + today.monthValue - day.monthValue
         return when {
-            ago < 0 -> "Con fecha futura"
-            ago == 0L -> "Hoy"
-            ago == 1L -> "Ayer"
-            ago == 2L -> "Antes de ayer"
-            // Un domingo, el lunes de esa misma semana fue hace seis días.
-            ago <= 5 || day >= monday -> "Hace $ago días"
-            day >= monday.minusWeeks(1) -> "La semana pasada"
-            day >= today.withDayOfMonth(1) -> "Este mes"
-            day >= today.withDayOfMonth(1).minusMonths(1) -> "El mes pasado"
-            else -> day.month.getDisplayName(TextStyle.FULL_STANDALONE, spanish).replaceFirstChar { it.uppercase() } +
-                if (day.year == today.year) "" else " de ${day.year}"
+            // Un reloj adelantado: sigue siendo lo último.
+            day >= today -> 0 to "Hoy"
+            day == today.minusDays(1) -> 1 to "Ayer"
+            day >= monday -> 2 to "Esta semana"
+            day >= monday.minusWeeks(1) -> 3 to "La semana pasada"
+            months == 0 -> 4 to "Este mes"
+            months == 1 -> 5 to "El mes pasado"
+            else -> months + 5 to day.month.getDisplayName(TextStyle.FULL_STANDALONE, spanish).replaceFirstChar { it.uppercase() } + " de ${day.year}"
         }
     }
 
-    /** Con las carpetas delante, van juntas en su propio grupo. */
+    /** «Ahora mismo» y «Hace 7 minutos» durante la primera hora; después, nada. */
+    fun fresh(time: Long?, now: Long = System.currentTimeMillis()): String? {
+        // Un reloj que va unos segundos por delante también es ahora.
+        if (time == null || time - now >= MINUTE) return null
+        return when (val ago = maxOf(0, now - time) / MINUTE) {
+            0L -> "Ahora mismo"
+            1L -> "Hace 1 minuto"
+            in 2..59 -> "Hace $ago minutos"
+            else -> null
+        }
+    }
+
+    /** Lo que falta para que [fresh] diga otra cosa. */
+    fun next(time: Long, now: Long = System.currentTimeMillis()) = MINUTE - maxOf(0, now - time) % MINUTE + 200
+
+    /** Reparte una lista, ya ordenada, en sus grupos. Con las carpetas delante, van juntas en el suyo. */
     fun split(
         items: List<RemoteItem>, foldersFirst: Boolean, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault(),
     ): List<Pair<String, List<RemoteItem>>> {
         val groups = LinkedHashMap<String, ArrayList<RemoteItem>>()
         for (item in items) {
-            val title = if (foldersFirst && item.isDir) "Carpetas" else title(item.day(zone), today)
+            val title = if (foldersFirst && item.isDir) "Carpetas" else group(item.day(zone), today).second
             groups.getOrPut(title) { ArrayList() } += item
         }
         return groups.map { it.key to it.value }
     }
+
+    /** El orden de una lista. Agrupada, los grupos van siempre de lo más nuevo a lo más viejo, y lo elegido ordena dentro de cada uno. */
+    fun order(
+        items: List<RemoteItem>, sort: Sort, up: Boolean, grouped: Boolean, foldersFirst: Boolean, pins: List<String> = emptyList(),
+        today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault(),
+    ): List<RemoteItem> {
+        val names = Comparator<RemoteItem> { a, b -> Paths.natural.compare(a.name, b.name) }
+        val by: Comparator<RemoteItem> = when (sort) {
+            Sort.NAME -> names
+            Sort.SIZE -> compareBy { if (it.isDir) 0 else it.size }
+            Sort.DATE -> compareBy { it.time ?: Long.MIN_VALUE }
+            Sort.TYPE -> compareBy { if (it.isDir) "" else Paths.extension(it.name) }
+        }
+        val chosen = (if (up) by else by.reversed()).then(names)
+        val ranks = if (grouped) items.associate { it.path to group(it.day(zone), today).first } else emptyMap()
+        val places = pins.withIndex().associate { it.value to it.index }
+        return items.sortedWith { a, b ->
+            val p = places[a.name] ?: Int.MAX_VALUE
+            val q = places[b.name] ?: Int.MAX_VALUE
+            when {
+                p != q -> p.compareTo(q)
+                foldersFirst && a.isDir != b.isDir -> if (a.isDir) -1 else 1
+                // Con las carpetas delante, van en un solo grupo.
+                grouped && !(foldersFirst && a.isDir) && ranks[a.path] != ranks[b.path] -> ranks.getValue(a.path).compareTo(ranks.getValue(b.path))
+                else -> chosen.compare(a, b)
+            }
+        }
+    }
+
+    private const val MINUTE = 60_000L
 }

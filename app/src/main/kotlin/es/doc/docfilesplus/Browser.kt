@@ -241,37 +241,12 @@ object Browser {
         found?.let { list -> return list.filter { it.path !in leaving } }
         val pins = Prefs.pins[path].orEmpty()
         val query = filter?.let(::Query)
-        return lists[path]?.second.orEmpty()
+        val list = lists[path]?.second.orEmpty()
             .filter { it.path !in leaving && (Prefs.showHidden || !it.name.startsWith(".")) && (query == null || query.matches(it)) }
-            .sortedWith(order(pins))
+        return Days.order(list, Prefs.sortOf(path), Prefs.isAscending(path), Prefs.isGrouped(path), Prefs.foldersFirst, pins)
     }
 
     fun isPinned(item: RemoteItem) = found == null && item.name in Prefs.pins[Paths.parent(item.path)].orEmpty()
-
-    private fun order(pins: List<String>): Comparator<RemoteItem> {
-        val names = Comparator<RemoteItem> { a, b -> Paths.natural.compare(a.name, b.name) }
-        val sort = Prefs.sortOf(path)
-        val by: Comparator<RemoteItem> = when (sort) {
-            Prefs.Sort.NAME -> names
-            Prefs.Sort.SIZE -> compareBy { it.size }
-            Prefs.Sort.DATE -> compareBy { it.modified }
-            Prefs.Sort.TYPE -> compareBy { Paths.extension(it.name) }
-        }
-        val chosen = (if (Prefs.isAscending(path)) by else by.reversed()).then(names)
-        return Comparator { a, b ->
-            val p = pins.indexOf(a.name)
-            val q = pins.indexOf(b.name)
-            when {
-                p >= 0 && q >= 0 -> p - q
-                p >= 0 -> -1
-                q >= 0 -> 1
-                Prefs.foldersFirst && a.isDir != b.isDir -> if (a.isDir) -1 else 1
-                // Con las carpetas delante, van siempre de la A a la Z, salvo si se ordena por nombre al revés.
-                Prefs.foldersFirst && a.isDir && sort != Prefs.Sort.NAME -> names.compare(a, b)
-                else -> chosen.compare(a, b)
-            }
-        }
-    }
 
     fun go(to: String, remember: Boolean = true) {
         if (to != path && remember) tab.back.addLast(path)
@@ -397,7 +372,7 @@ object Browser {
                     val hits = items.filter { query.matches(it, Paths.parent(it.path).removePrefix(origin)) }
                     if (hits.isNotEmpty()) {
                         results += hits
-                        found = results.sortedWith(order(emptyList()))
+                        found = Days.order(results, Prefs.sortOf(path), Prefs.isAscending(path), false, Prefs.foldersFirst)
                     }
                     if (last || results.size >= MAX_RESULTS) {
                         searchId++

@@ -9,7 +9,10 @@ data class RemoteItem(
     val modified: String,
     /** Documento propio de Google: no es un archivo y solo se edita en su app. */
     val link: String = "",
-)
+) {
+    /** Cuándo cambió, en milisegundos. Se lee una vez: las listas se ordenan a menudo. */
+    val time: Long? by lazy(LazyThreadSafetyMode.PUBLICATION) { runCatching { java.time.Instant.parse(modified).toEpochMilli() }.getOrNull() }
+}
 
 /**
  * Rutas y nombres. Sin Android, para poder probarlo. La raíz es la ruta vacía o, con el

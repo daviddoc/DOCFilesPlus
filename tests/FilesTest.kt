@@ -80,18 +80,40 @@ fun filesTests() {
         check(t("acta :v", ":vídeo") == "acta :vídeo " && t("", ":hoy") == ":hoy " && t("acta", ":hoy") == "acta :hoy " && t("acta :hoy x", ":hoy") == "acta x " && t(">1mb a ", ">10mb") == "a >10mb " && t(":hoy", ":foto") == ":hoy :foto ")
         check(Query.FACTS.all { !Query(it.text, hoy, u).isEmpty })
     }
-    test("agrupar por día: hoy, ayer, la semana pasada, el mes pasado") {
-        fun g(today: String, day: String) = Days.title(java.time.LocalDate.parse(day), java.time.LocalDate.parse(today))
+    test("agrupar por fecha como en escritorio") {
+        fun g(today: String, day: String) = Days.group(java.time.LocalDate.parse(day), java.time.LocalDate.parse(today)).second
         val jueves = "2026-12-24"
         check(listOf("24", "23", "22", "21", "20", "19", "18", "14", "13", "01").map { g(jueves, "2026-12-$it") } ==
-            listOf("Hoy", "Ayer", "Antes de ayer", "Hace 3 días", "Hace 4 días", "Hace 5 días", "La semana pasada", "La semana pasada", "Este mes", "Este mes"))
-        check(g(jueves, "2026-11-30") == "El mes pasado" && g(jueves, "2026-10-31") == "Octubre" && g(jueves, "2025-12-31") == "Diciembre de 2025" && g(jueves, "2026-12-25") == "Con fecha futura")
-        check(g("2026-12-27", "2026-12-21") == "Hace 6 días" && g("2026-12-27", "2026-12-20") == "La semana pasada" && g("2027-01-02", "2026-12-20") == "El mes pasado")
+            listOf("Hoy", "Ayer", "Esta semana", "Esta semana", "La semana pasada", "La semana pasada", "La semana pasada", "La semana pasada", "Este mes", "Este mes"))
+        check(g(jueves, "2026-11-30") == "El mes pasado" && g(jueves, "2026-10-31") == "Octubre de 2026" && g(jueves, "2025-12-31") == "Diciembre de 2025" && g(jueves, "2026-12-25") == "Hoy")
+        // De más nuevo a más viejo, el grupo nunca vuelve atrás, sea el día que sea.
+        for (t in 0..40L) {
+            val now = java.time.LocalDate.parse("2026-12-09").plusDays(t)
+            val ranks = (0..500L).map { Days.group(now.minusDays(it), now).first }
+            check(ranks == ranks.sorted()) { "$now" }
+        }
+        check(g("2026-12-27", "2026-12-21") == "Esta semana" && g("2026-12-27", "2026-12-20") == "La semana pasada" && g("2027-01-02", "2026-12-20") == "El mes pasado")
         val u = java.time.ZoneOffset.UTC
         fun i(n: String, day: String, dir: Boolean = false) = RemoteItem(n, "movil:$n", dir, 0, "${day}T10:00:00Z")
         val list = listOf(i("b", "2026-12-01", true), i("a", "2026-12-24"), i("c", "2026-12-24"), i("d", "2026-12-23"))
         check(Days.split(list, true, java.time.LocalDate.parse(jueves), u).map { it.first to it.second.size } == listOf("Carpetas" to 1, "Hoy" to 2, "Ayer" to 1))
-        check(Days.split(list, false, java.time.LocalDate.parse(jueves), u).first().first == "Este mes" && Days.title(null, java.time.LocalDate.parse(jueves)) == "Sin fecha")
+        check(Days.split(list, false, java.time.LocalDate.parse(jueves), u).first().first == "Este mes" && Days.group(null, java.time.LocalDate.parse(jueves)).second == "Sin fecha")
+        fun order(items: List<RemoteItem>, sort: Sort, up: Boolean, grouped: Boolean, first: Boolean) =
+            Days.order(items, sort, up, grouped, first, emptyList(), java.time.LocalDate.parse(jueves), u).joinToString("") { it.name }
+        // Los grupos, siempre lo nuevo arriba; lo elegido ordena por dentro.
+        check(order(list, Sort.NAME, false, true, true) == "bcad" && order(list, Sort.NAME, true, true, false) == "acdb" && order(list, Sort.DATE, true, false, true) == "bdac")
+        // Se comparan instantes, no el texto: cada nube lo escribe a su manera. Y las carpetas también van por fecha.
+        val mixed = listOf(RemoteItem("a", "x:a", false, 1, "2026-12-24T10:00:00Z"), RemoteItem("b", "x:b", false, 1, "2026-12-24T10:30:00+01:00"),
+            RemoteItem("c", "x:c", false, 1, "2026-12-24T10:00:00.5Z"), RemoteItem("d", "x:d", false, 1, ""),
+            RemoteItem("e", "x:e", true, -1, "2026-01-01T00:00:00Z"), RemoteItem("f", "x:f", true, -1, "2026-06-01T00:00:00Z"))
+        check(order(mixed, Sort.DATE, false, false, true) == "fecabd") { order(mixed, Sort.DATE, false, false, true) }
+        check(order(mixed, Sort.SIZE, false, false, true) == "efabcd")
+    }
+    test("«Ahora mismo» y «Hace 7 minutos», solo la primera hora") {
+        val now = 10_000_000_000L
+        fun f(seconds: Long) = Days.fresh(now - seconds * 1000, now)
+        check(listOf(-59L, 0, 59, 60, 119, 120, 3599).map(::f) == listOf("Ahora mismo", "Ahora mismo", "Ahora mismo", "Hace 1 minuto", "Hace 1 minuto", "Hace 2 minutos", "Hace 59 minutos"))
+        check(f(3600) == null && f(-60) == null && Days.fresh(null, now) == null && Days.next(now - 59_000, now) == 1200L)
     }
     test("vista previa de Word, Excel y PowerPoint") { _ ->
         fun h(n: String) = OfficeView.html(File("tests/muestras/$n"))
