@@ -1535,7 +1535,7 @@ def _():
     tap("Guardar")
     close_keyboard()
     tap("Cambiar 3")
-    ok("cambia la carpeta y lo de dentro", until(lambda: exists("ren/a 1.txt") or exists("ren/a 2.txt")) and until(lambda: "dentro " in sh(f"ls {BASE}/ren")),
+    ok("cambia la carpeta y lo de dentro", until(lambda: exists("ren/a 3.txt") and exists("ren/dentro 1/b 2.txt")),
        sh(f"ls -R {BASE}/ren"))
     tap("Deshacer")
     ok("deshacer lo devuelve", until(lambda: exists("ren/a.txt") and exists("ren/dentro/b.txt")), sh(f"ls -R {BASE}/ren"))
@@ -1576,12 +1576,14 @@ def _():
         tap("Cerrar la vista previa")
         sh("input keyevent 4")
     tap("lista.csv", long=True)
+    tap("Más opciones")
     tap("Propiedades")
     ok("sumas del archivo", find("SHA-256", wait=15))
     shot("propiedades-archivo")
     sh("input keyevent 4")
     sh("input keyevent 4")
     tap("sub", long=True)
+    tap("Más opciones")
     tap("Propiedades")
     ok("cuenta lo de la carpeta", find("1 archivo y 0 carpetas", wait=15), str([x["text"] for x in nodes()]))
     shot("propiedades-carpeta")
