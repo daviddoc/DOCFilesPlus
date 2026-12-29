@@ -270,30 +270,111 @@ fun filesTests() {
     test("renombrado masivo") {
         val now = LocalDateTime.of(2026, 12, 25, 10, 0)
         fun items(vararg n: String) = n.map { RemoteItem(it, "movil:F/$it", false, 1, "2026-01-02T12:00:00Z") }
-        fun names(r: Rename.Rule, vararg n: String) = Rename.plan(items(*n), r, { emptySet() }, now).map { it.name }
-        check(names(Rename.Rule(find = "img_", replace = "Foto $1 "), "IMG_1.JPG") == listOf("Foto \$1 1.JPG"))
-        check(names(Rename.Rule(find = "(\\d+)-(\\d+)", replace = "$2-$1", regex = true), "12-34 a.txt") == listOf("34-12 a.txt"))
-        check(names(Rename.Rule(template = "{carpeta} {n:03} {modificado} {fecha}", start = 9), "a.txt", "b") == listOf("F 009 2026-01-02 2026-12-25.txt", "F 010 2026-01-02 2026-12-25"))
-        check(names(Rename.Rule(case = Rename.Case.SENTENCE, extensionLower = true), "ÁRBOL GRANDE.PDF") == listOf("Árbol grande.pdf"))
-        check(Rename.plan(items("a.txt"), Rename.Rule(find = "(", regex = true), { emptySet() }).single().problem != null)
-        check(Rename.plan(items("a.txt", "b.txt"), Rename.Rule(template = "x"), { emptySet() }).all { it.problem == "Se repite" })
-        check(Rename.plan(items("a.txt"), Rename.Rule(template = "X"), { setOf("x.txt") }).single().problem == "Ya existe")
-        check(Rename.plan(items("a.txt"), Rename.Rule(template = "a/b"), { emptySet() }).single().problem != null)
+        fun step(d: Rename.Do, with: Rename.Step.() -> Rename.Step = { this }) = Rename.Step(d).with()
+        fun names(steps: List<Rename.Step>, vararg n: String, o: Rename.Options = Rename.Options()) = Rename.plan(items(*n), steps, { emptySet() }, o, now).map { it.name }
+        fun names(one: Rename.Step, vararg n: String) = names(listOf(one), *n)
+        val replace = Rename.Do.REPLACE
+        check(names(step(replace) { copy(find = "img_", replace = "Foto $1 ") }, "IMG_1.JPG") == listOf("Foto \$1 1.JPG"))
+        check(names(step(replace) { copy(find = "img_", replace = "x", exact = true) }, "IMG_1.JPG") == listOf("IMG_1.JPG"))
+        check(names(step(replace) { copy(find = "(\\d+)-(\\d+)", replace = "$2-$1", regex = true) }, "12-34 a.txt") == listOf("34-12 a.txt"))
+        check(names(step(Rename.Do.TEMPLATE) { copy(text = "{carpeta} {n:03} {modificado} {fecha:DD-MM-AA}", start = 9) }, "a.txt", "b") == listOf("F 009 2026-01-02 25-12-26.txt", "F 010 2026-01-02 25-12-26"))
+        check(names(step(Rename.Do.TEMPLATE) { copy(text = "{nombre}.{ext}.bak", part = Rename.Part.BOTH) }, "a.txt") == listOf("a.txt.bak"))
+        val cases = listOf(step(Rename.Do.CASE) { copy(case = Rename.Case.FIRST) }, step(Rename.Do.CASE) { copy(part = Rename.Part.EXTENSION) })
+        check(names(cases, "ÁRBOL GRANDE.PDF") == listOf("Árbol grande.pdf"))
+        check(names(step(Rename.Do.CASE) { copy(case = Rename.Case.WORDS) }, "el ÁRBOL d'oro_viejo.txt") == listOf("El Árbol D'oro_Viejo.txt"))
+        // Los pasos van en orden, y uno desactivado no hace nada.
+        val chain = listOf(step(replace) { copy(find = "a", replace = "b") }, step(replace) { copy(find = "b", replace = "c") })
+        check(names(chain, "a.txt") == listOf("c.txt"))
+        check(names(listOf(chain[0], chain[1].copy(on = false)), "a.txt") == listOf("b.txt"))
+        // Numeración: delante, en su lugar, de 5 en 5, por fecha al revés y sin contar los desmarcados.
+        check(names(step(Rename.Do.NUMBER) { copy(place = Rename.Place.BEFORE, digits = 2, gap = "_") }, "a.txt", "b.txt") == listOf("01_a.txt", "02_b.txt"))
+        val number = listOf(step(Rename.Do.NUMBER) { copy(place = Rename.Place.INSTEAD, start = 10, by = 5) })
+        check(names(number, "a.txt", "b.txt", "c.txt", o = Rename.Options(skip = setOf("movil:F/b.txt"))) == listOf("10.txt", "b.txt", "15.txt"))
+        check(names(number, "a.txt", "b.txt", o = Rename.Options(order = Rename.Order.NAME, reverse = true)) == listOf("15.txt", "10.txt"))
+        check(names(number, "a.txt", "b.txt", o = Rename.Options(typed = mapOf("movil:F/a.txt" to "mío.md"))) == listOf("mío.md", "15.txt"))
+        val two = listOf(RemoteItem("a", "movil:F/x/a", false, 1, ""), RemoteItem("b", "movil:F/y/b", false, 1, ""))
+        check(Rename.plan(two, listOf(number[0].copy(perFolder = true)), { emptySet() }).map { it.name } == listOf("10", "10"))
+        // Fecha de la foto: si no la hay, se dice y no se cambia.
+        val photo = step(Rename.Do.DATE) { copy(source = Rename.Source.PHOTO, place = Rename.Place.BEFORE, format = "AAAA-MM-DD hh.mm") }
+        val taken = Rename.Options(photos = mapOf("movil:F/a.jpg" to LocalDateTime.of(2025, 3, 4, 17, 5)))
+        check(names(listOf(photo), "a.jpg", o = taken) == listOf("2025-03-04 17.05 a.jpg"))
+        check(Rename.plan(items("b.jpg"), listOf(photo), { emptySet() }).single().problem == "Sin fecha de foto")
+        check(Rename.plan(items("a.txt"), listOf(step(replace) { copy(find = "(", regex = true) }), { emptySet() }).single().problem != null)
+        fun all(text: String) = listOf(step(Rename.Do.TEMPLATE) { copy(text = text) })
+        check(Rename.plan(items("a.txt", "b.txt"), all("x"), { emptySet() }).all { it.problem == "Se repite" })
+        check(Rename.plan(items("a.txt"), all("X"), { setOf("x.txt") }).single().problem == "Ya existe")
+        check(Rename.plan(items("a.txt"), all("a/b"), { emptySet() }).single().problem != null)
+        // Lo guardado vuelve igual.
+        val saved = listOf(photo, number[0].copy(perFolder = true, on = false), step(Rename.Do.REMOVE) { copy(at = 3, count = 2, fromEnd = true) })
+        check(saved.map { Rename.Step.from(it.toMap()) } == saved)
     }
     test("renombrado masivo: insertar y quitar por posición") {
-        fun one(r: Rename.Rule, n: String) = Rename.plan(listOf(RemoteItem(n, "movil:F/$n", false, 1, "")), r, { emptySet() }).single().name
-        check(one(Rename.Rule(insert = "X-", insertAt = 1), "abc.txt") == "X-abc.txt")
-        check(one(Rename.Rule(insert = "-", insertAt = 3), "abcd.txt") == "ab-cd.txt")
-        check(one(Rename.Rule(insert = "!", insertAt = 99), "abc.txt") == "abc!.txt")
-        check(one(Rename.Rule(insert = "_{n:02}", insertAt = 1, fromEnd = true), "abc.txt") == "abc_01.txt")
-        check(one(Rename.Rule(insert = "-", insertAt = 2, fromEnd = true), "abc.txt") == "ab-c.txt")
-        check(one(Rename.Rule(removeAt = 1, removeCount = 2), "abcd.txt") == "cd.txt")
-        check(one(Rename.Rule(removeAt = 3), "abcd.txt") == "ab.txt")
-        check(one(Rename.Rule(removeAt = 1, removeCount = 2, fromEnd = true), "abcd.txt") == "ab.txt")
-        check(one(Rename.Rule(removeAt = 2, removeCount = 1, fromEnd = true), "abcd.txt") == "abd.txt")
-        check(one(Rename.Rule(removeAt = 9, removeCount = 3), "abc.txt") == "abc.txt")
-        check(one(Rename.Rule(removeAt = 1, removeCount = 1, insert = "Z", insertAt = 2), "😀bc.txt") == "bZc.txt")
-        check(Rename.plan(listOf(RemoteItem("a.txt", "movil:a.txt", false, 1, "")), Rename.Rule(removeAt = 1), { emptySet() }).single().let { it.name == ".txt" })
+        fun one(n: String, vararg s: Rename.Step) = Rename.plan(listOf(RemoteItem(n, "movil:F/$n", false, 1, "")), s.toList(), { emptySet() }).single().name
+        fun ins(text: String, at: Int, end: Boolean = false) = Rename.Step(Rename.Do.INSERT, text = text, at = at, fromEnd = end)
+        fun cut(at: Int, count: Int? = null, end: Boolean = false) = Rename.Step(Rename.Do.REMOVE, at = at, count = count, fromEnd = end)
+        check(one("abc.txt", ins("X-", 1)) == "X-abc.txt")
+        check(one("abcd.txt", ins("-", 3)) == "ab-cd.txt")
+        check(one("abc.txt", ins("!", 99)) == "abc!.txt")
+        check(one("abc.txt", ins("_{n:02}", 1, true)) == "abc_01.txt")
+        check(one("abc.txt", ins("-", 2, true)) == "ab-c.txt")
+        check(one("abcd.txt", cut(1, 2)) == "cd.txt")
+        check(one("abcd.txt", cut(3)) == "ab.txt")
+        check(one("abcd.txt", cut(1, 2, true)) == "ab.txt")
+        check(one("abcd.txt", cut(2, 1, true)) == "abd.txt")
+        check(one("abc.txt", cut(9, 3)) == "abc.txt")
+        check(one("😀bc.txt", cut(1, 1), ins("Z", 2)) == "bZc.txt")
+        check(one("a.txt", cut(1)) == "txt" || one("a.txt", cut(1)) == ".txt")
+    }
+    test("propiedades: totales, sumas y datos de documentos") {
+        val tree = mapOf("movil:a" to listOf(RemoteItem("b", "movil:a/b", true, -1, ""), RemoteItem("x.jpg", "movil:a/x.jpg", false, 10, "2026-01-01T00:00:00Z")),
+            "movil:a/b" to listOf(RemoteItem("y.txt", "movil:a/b/y.txt", false, 5, "2026-02-01T00:00:00Z")))
+        val t = FileFacts.total(listOf(RemoteItem("a", "movil:a", true, -1, "")), { tree.getValue(it) }, Watch())
+        check(t.files == 2 && t.folders == 2 && t.bytes == 15L && t.unread == 0 && t.newest?.name == "y.txt")
+        check(FileFacts.total(listOf(RemoteItem("z", "movil:z", true, -1, "")), { tree.getValue(it) }, Watch()).unread == 1)
+        val file = File.createTempFile("suma", null).apply { writeText("abc"); deleteOnExit() }
+        val sums = FileFacts.sums(file, Watch())
+        check(sums["MD5"] == "900150983cd24fb0d6963f7d28e17f72" && sums["SHA-256"] == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        check(FileFacts.matching(sums, "  900150983CD24FB0D6963F7D28E17F72  abc.txt") == "MD5" && FileFacts.matching(sums, "00") == null)
+        check(FileFacts.date("2025:03:04 17:05:09") == LocalDateTime.of(2025, 3, 4, 17, 5, 9) && FileFacts.date("0000:00:00 00:00:00") == null)
+    }
+    test("vista previa: tablas, JSON y colores") {
+        check(Viewers.separator("a;b;c\n1,5;2;3") == ';' && Viewers.separator("a\tb\n") == '\t' && Viewers.separator("\"a;b\",c") == ',')
+        check(Viewers.rows("a,\"b, \"\"c\"\"\nd\",e\r\n1,,3\n") == listOf(listOf("a", "b, \"c\"\nd", "e"), listOf("1", "", "3")))
+        check("<td>&lt;x&gt;</td>" in Viewers.table("a;b\n<x>;2", false))
+        check(Viewers.pretty("{\"a\":[1,{}],\"b\":\"x,{y\"}") == "{\n  \"a\": [\n    1,\n    {}\n  ],\n  \"b\": \"x,{y\"\n}")
+        check(Viewers.pretty("{\"a\":1") == null && Viewers.pretty("[1}") == null && Viewers.pretty("hola") == null)
+        val code = Viewers.highlight("val a = \"<x> // no\" // sí 12", "kt")
+        check("<span class=\"hk\">val</span>" in code && "<span class=\"hs\">&quot;&lt;x&gt; // no&quot;</span>" in code && "<span class=\"hc\">// sí 12</span>" in code) { code }
+        check("class=\"hc\"" !in Viewers.highlight("a = 'http://x'", "js"))
+        check("don't <b>" !in Viewers.highlight("<p>don't <b id=\"1\">x</b></p>", "html"))
+        for (ext in listOf("kt", "xml", "bat", "tex", "sql", "py", "css")) {
+            val source = "a \"b\" /* c */ # d -- e <!-- f --> % g\n:: h 1.5"
+            val plain = Viewers.highlight(source, ext).replace(Regex("<[^>]*>"), "")
+            check(plain == Markdown.escape(source)) { "$ext no cambia lo escrito" }
+        }
+    }
+    test("vista previa: LibreOffice, RTF y EPUB") {
+        fun zip(vararg parts: Pair<String, String>) = File.createTempFile("doc", ".zip").apply {
+            deleteOnExit()
+            java.util.zip.ZipOutputStream(outputStream()).use { out -> for ((name, text) in parts) { out.putNextEntry(java.util.zip.ZipEntry(name)); out.write(text.toByteArray()); out.closeEntry() } }
+        }
+        val content = "<office:document-content xmlns:office=\"o\" xmlns:text=\"t\" xmlns:table=\"b\"><office:body><office:text><text:h text:outline-level=\"2\">Uno</text:h><text:p>a &lt; b</text:p>" +
+            "<table:table><table:table-row><table:table-cell><text:p>x</text:p></table:table-cell><table:table-cell table:number-columns-repeated=\"2\"/><table:table-cell><text:p>y</text:p></table:table-cell><table:table-cell table:number-columns-repeated=\"16000\"/></table:table-row></table:table></office:text></office:body></office:document-content>"
+        val odt = Viewers.openDocument(zip("content.xml" to content))
+        check("<h2>Uno</h2>" in odt && "a &lt; b" in odt && "<td><p>x</p></td><td></td><td></td><td><p>y</p></td></tr>" in odt) { odt }
+        val rtf = Viewers.rtf("{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}}\\f0 Hola \\b negrita\\b0\\par a\\'f1o \\u8364? <fin>}")
+        check("Arial" !in rtf && "<b>negrita</b>" in rtf && "año €" in rtf && "&lt;fin&gt;" in rtf && "</p><p>" in rtf) { rtf }
+        val epub = Viewers.epub(zip(
+            "META-INF/container.xml" to "<container><rootfiles><rootfile full-path=\"OPS/libro.opf\"/></rootfiles></container>",
+            "OPS/libro.opf" to "<package><manifest><item id=\"b\" href=\"dos.xhtml\"/><item id=\"a\" href=\"uno.xhtml\"/></manifest><spine><itemref idref=\"a\"/><itemref idref=\"b\"/></spine></package>",
+            "OPS/uno.xhtml" to "<html><body class=\"x\"><h1 onclick=\"a()\">Primero</h1><script>mal()</script><a href=\"http://x\">enlace</a></body></html>",
+            "OPS/dos.xhtml" to "<html><body><p>Segundo</p><iframe src=\"file:///x\"></iframe></body></html>",
+        ))
+        check(epub.indexOf("Primero") < epub.indexOf("Segundo") && "<h1>Primero</h1>" in epub && "mal()" !in epub && "iframe" !in epub && "http" !in epub && "enlace" in epub) { epub }
+    }
+    test("renombrado masivo: una carpeta y lo que tiene dentro") {
+        val lines = listOf(Rename.Line(RemoteItem("d", "movil:d", true, -1, ""), "e", null), Rename.Line(RemoteItem("a", "movil:d/a", false, 1, ""), "b", null))
+        check(Rename.steps(lines) { "t" }.map { it.second to it.third } == listOf("movil:d/a" to "movil:d/b", "movil:d" to "movil:e"))
     }
     test("renombrado masivo: cadenas e intercambios sin pisar nada") {
         val rnd = Random(7)

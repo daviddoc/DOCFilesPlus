@@ -221,7 +221,15 @@ Toca **+** y escribe el nombre. La terminación decide qué se crea:
 Si has copiado un texto o una imagen, el menú permite crear un archivo con ello.
 
 ## Cambiar muchos nombres a la vez
-Selecciona varios y toca el lápiz. Puedes buscar y reemplazar, numerar, o insertar y quitar en una posición. Debajo se ve cómo quedará cada nombre antes de aceptar.
+Selecciona varios y toca el lápiz. El cambio se hace por **pasos**, en orden: buscar y reemplazar, insertar o quitar texto, numerar, poner la fecha, mayúsculas o una plantilla. Debajo se ve cómo quedará cada nombre antes de aceptar.
+
+- **Cada paso** se puede desactivar, subir, bajar o quitar, y se aplica al nombre, a la extensión o a ambos.
+- **Desmarca** un archivo para dejarlo como está, o toca su nombre para escribirlo a mano.
+- **Lo de dentro de las carpetas** incluye también su contenido.
+- **Guardados** recuerda una combinación de pasos para otra vez.
+- **La fecha de la foto** solo se lee de las que están en el dispositivo.
+
+Las marcas de una plantilla son `{nombre}`, `{ext}`, `{carpeta}`, `{n}`, `{n:03}`, `{fecha}`, `{modificado}` y `{foto}`. Las fechas admiten formato: `{foto:AAAA-MM-DD hh.mm}`.
 
 @captura renombrar: Cambiar varios nombres
 
@@ -258,9 +266,22 @@ Al abrir la descarga, elige DOCFiles+. Puedes explorarlo sin extraerlo, extraerl
 @captura recibido: Un ZIP abierto desde otra app
 
 ## Vista previa
-Selecciona un archivo y toca el ojo. Funciona con fotos, PDF, Word, Excel, PowerPoint, Markdown, texto, audio y vídeo. Desliza a los lados para ver el siguiente.
+Selecciona un archivo y toca el ojo. Funciona con fotos, PDF, Word, Excel, PowerPoint, LibreOffice, RTF, EPUB, CSV, Markdown, texto, código, audio y vídeo. Desliza a los lados para ver el siguiente.
+
+- **CSV y TSV:** como tabla. «Texto» lo enseña tal como está escrito.
+- **JSON:** con sangrías. «Original» lo enseña sin ellas.
+- **Código:** con colores.
 
 @captura vista-previa: Vista previa de un documento
+
+## Propiedades
+Selecciona y elige **⋮** → «Propiedades». Solo mira: no cambia nada.
+
+- **Carpetas y varios elementos:** cuántos hay dentro, cuánto ocupan, por tipo y lo más reciente.
+- **Fotos, vídeos y documentos:** cámara, fecha y lugar de la foto, duración, autor, páginas…
+- **Comprobación:** MD5, SHA-1 y SHA-256. Pega la suma que te hayan dado y dice si coincide.
+
+En una nube o un servidor, los datos y las sumas necesitan descargar el archivo, y solo lo hace si lo pides. Mantén pulsado un dato para copiarlo.
 
 # Borrar y recuperar
 ## Un toque: a la papelera

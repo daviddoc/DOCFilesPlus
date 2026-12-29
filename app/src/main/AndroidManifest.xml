@@ -144,6 +144,12 @@
             android:exported="false"
             android:label="Cambiar varios nombres"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".PropertiesActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:exported="false"
+            android:label="Propiedades"
+            android:windowSoftInputMode="adjustResize" />
 
         <service
             android:name=".BusyService"

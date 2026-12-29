@@ -129,6 +129,7 @@ object Look {
         "background:#121214;color:#e4e4e7" to "background:#ffffff;color:#18181b",
         "background:#1c1c1f" to "background:#f1f1f3",
         "#3f3f46" to "#d4d4d8", "#a1a1aa" to "#52525b", "#3b82f6" to "#2563eb", "#60a5fa" to "#1d4ed8", "#a78bfa" to "#6d28d9",
+        "#8b949e" to "#6b7280", "#86efac" to "#15803d", "#fdba74" to "#b45309", "#93c5fd" to "#1d4ed8",
         "mark{background:#854d0e;color:#fff}" to "mark{background:#fde68a;color:#18181b}",
     )
 }

@@ -896,7 +896,8 @@ object Browser {
     /** Cambia muchos nombres de una vez. Si uno falla, devuelve los demás a como estaban. */
     fun renameMany(context: Context, lines: List<Rename.Line>) {
         val app = context.applicationContext
-        val changes = lines.filter { it.name != it.item.name }
+        // Primero lo más hondo: así las rutas siguen valiendo al cambiar también sus carpetas.
+        val changes = Rename.deepest(lines)
         if (changes.isEmpty()) return
         val steps = Rename.steps(changes) { "${LocalDisk.PART}${UUID.randomUUID().toString().take(8)}" }
         finishDeletion(context)
@@ -906,7 +907,7 @@ object Browser {
             refresh(changes.map { Paths.parent(it.item.path) })
             snack = undoable("Nombres cambiados: ${changes.size}") {
                 watched("Deshaciendo", app, { runSteps(app, steps.asReversed().map { (i, from, to) -> Triple(i, to, from) }, it) }) {
-                    changes.forEach { followed(Paths.join(Paths.parent(it.item.path), it.name), it.item.path) }
+                    changes.asReversed().forEach { followed(Paths.join(Paths.parent(it.item.path), it.name), it.item.path) }
                     refresh(changes.map { Paths.parent(it.item.path) })
                     snack = Snack("Deshecho", null)
                 }

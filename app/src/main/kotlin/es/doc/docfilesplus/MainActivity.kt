@@ -2009,18 +2009,8 @@ class MainActivity : Screen(bare = true) {
     }
 
     private fun properties(items: List<RemoteItem>) {
-        val one = items.singleOrNull()
-        val text = if (one != null) {
-            listOf(
-                "Dónde está: ${Disks.show(Paths.parent(one.path))}",
-                if (one.isDir) "Es una carpeta" else "Tamaño: ${size(one.size)} (${one.size} bytes)",
-                "Modificado: ${moment(one, times)}",
-            ).joinToString("\n\n")
-        } else {
-            val files = items.filter { !it.isDir }
-            "${items.size - files.size} carpetas y ${files.size} archivos\n\nLos archivos ocupan ${size(files.sumOf { it.size })}"
-        }
-        show(one?.name ?: Browser.count(items.size), text)
+        PropertiesActivity.items = items
+        startActivity(Intent(this, PropertiesActivity::class.java))
     }
 
     // ---------- barra lateral ----------

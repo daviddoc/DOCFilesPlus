@@ -49,8 +49,8 @@ class PreviewActivity : Screen(bare = true) {
         fun kind(name: String): Kind = when (Paths.extension(name)) {
             "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "avif" -> Kind.PHOTO
             "pdf" -> Kind.PDF
-            "md", "markdown", "html", "htm", "svg" -> Kind.PAGE
-            "txt", "log", "csv", "tsv", "ini", "conf", "cfg", "properties", "ics", "vcf", "srt", "tex", "bat", "cmd", "gradle", "gitignore", "opml" -> Kind.TEXT
+            "md", "markdown", "html", "htm", "svg", "csv", "tsv", "odt", "ods", "odp", "rtf", "epub" -> Kind.PAGE
+            "txt", "log", "ini", "conf", "cfg", "properties", "ics", "vcf", "srt", "tex", "bat", "cmd", "gradle", "gitignore", "opml" -> Kind.TEXT
             else -> when {
                 Office.isModern(name) -> Kind.PAGE
                 Query.kind(name) == "codigo" -> Kind.TEXT
@@ -69,6 +69,9 @@ class PreviewActivity : Screen(bare = true) {
     private lateinit var stage: FrameLayout
     private lateinit var before: View
     private lateinit var after: View
+    private lateinit var mode: TextView
+    /** Un CSV como texto, o un JSON tal como está escrito. */
+    private var raw = false
     private var index = 0
     private var watch: Watch? = null
     private var zoom: ZoomView? = null
@@ -85,6 +88,7 @@ class PreviewActivity : Screen(bare = true) {
         stage = FrameLayout(this)
         before = Ui.button(this, R.drawable.ic_left, "Archivo anterior") { move(-1) }
         after = Ui.button(this, R.drawable.ic_right, "Archivo siguiente") { move(1) }
+        mode = Ui.chip(this, "", 0) { raw = !raw; show(true) }
         val side = Ui.dp(this, 48)
         val top = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -96,6 +100,7 @@ class PreviewActivity : Screen(bare = true) {
                 addView(title)
                 addView(place)
             }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+            addView(mode, LinearLayout.LayoutParams(Ui.WRAP, Ui.dp(context, 40)).apply { marginStart = Ui.dp(context, 4) })
             addView(before, LinearLayout.LayoutParams(side, side))
             addView(after, LinearLayout.LayoutParams(side, side))
             addView(Ui.chip(context, "Abrir", 0) {
@@ -131,6 +136,7 @@ class PreviewActivity : Screen(bare = true) {
     private fun move(by: Int) {
         if (index + by !in items.indices) return
         index += by
+        raw = false
         show()
     }
 
@@ -154,6 +160,13 @@ class PreviewActivity : Screen(bare = true) {
         stage.setBackgroundColor(Ui.BACKGROUND)
         title.text = item.name
         place.text = "${index + 1} de ${items.size}"
+        val other = when (Paths.extension(item.name)) {
+            "csv", "tsv" -> if (raw) "Tabla" else "Texto"
+            "json" -> if (raw) "Ordenado" else "Original"
+            else -> null
+        }
+        mode.text = other
+        mode.visibility = if (other != null && can(item)) View.VISIBLE else View.GONE
         before.visibility = if (items.size > 1) View.VISIBLE else View.GONE
         after.visibility = before.visibility
         for ((view, by) in listOf(before to -1, after to 1)) (index + by in items.indices).let { view.isEnabled = it; view.alpha = if (it) 1f else 0.3f }
@@ -282,8 +295,16 @@ class PreviewActivity : Screen(bare = true) {
         val ext = Paths.extension(file.name)
         if (ext == "html" || ext == "htm") return text(file)
         val body = when {
-            kind == Kind.TEXT -> "<pre class=\"all\">${Markdown.escape(text(file))}</pre>"
+            kind == Kind.TEXT -> {
+                val all = text(file)
+                val shown = if (ext == "json" && !raw) Viewers.pretty(all) ?: all else all
+                "<pre class=\"all\">${Viewers.highlight(shown, ext)}</pre>"
+            }
+            ext == "csv" || ext == "tsv" -> if (raw) "<pre class=\"all\">${Markdown.escape(text(file))}</pre>" else Viewers.table(text(file), ext == "tsv")
             ext == "svg" -> "<div class=\"svg\"><img src=\"data:image/svg+xml;base64,${java.util.Base64.getEncoder().encodeToString(file.readBytes())}\"></div>"
+            ext == "odt" || ext == "ods" || ext == "odp" -> Viewers.openDocument(file)
+            ext == "epub" -> Viewers.epub(file)
+            ext == "rtf" -> Viewers.rtf(text(file))
             Office.isModern(file.name) -> OfficeView.html(file)
             else -> Markdown.html(text(file))
         }
@@ -447,5 +468,6 @@ ul,ol{padding-left:1.5em;margin:.4em 0}li.task{list-style:none;margin-left:-1.2e
 section{border:1px solid #3f3f46;border-radius:8px;padding:12px;margin:0 0 14px;position:relative}.number{position:absolute;right:10px;top:8px;color:#a1a1aa}
 .help h2{margin-top:1.6em;padding-top:.2em}.help h2:first-of-type{margin-top:.2em}.help li{margin:.3em 0}.help table{width:100%;margin:.8em 0}
 figure{margin:1em auto;text-align:center;max-width:290px}figure img{border:1px solid #3f3f46;border-radius:12px}figcaption{color:#a1a1aa;font-size:.88em}
+.hc{color:#8b949e;font-style:italic}.hs{color:#86efac}.hd{color:#fdba74}.hk{color:#93c5fd}
 .svg{background:#fff;padding:8px;text-align:center}.svg img{width:100%}
 """

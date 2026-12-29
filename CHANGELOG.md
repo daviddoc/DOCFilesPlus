@@ -4,6 +4,21 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ## [Sin publicar]
 
+### Nuevas funcionalidades
+
+- **Renombrado por pasos, como en DOCFiles de escritorio:** buscar y reemplazar, insertar, quitar, numerar, poner la fecha (también la de la foto), mayúsculas y plantillas. Cada paso se puede desactivar o reordenar. Se pueden excluir o escribir nombres a mano, incluir lo de dentro de las carpetas y guardar combinaciones.
+- **Propiedades completas:** tamaño y contenido de las carpetas, espacio libre, datos de fotos, vídeos y documentos, y comprobación MD5, SHA-1 y SHA-256.
+- **Vista previa** de CSV y TSV como tabla, LibreOffice (ODT, ODS y ODP), RTF y EPUB.
+
+### Mejoras
+
+- La vista previa colorea el código y ordena el JSON.
+- En una pantalla ancha, el renombrado pone los pasos a un lado y los nombres al otro.
+
+### Problemas conocidos
+
+- La fecha de la foto y el espacio libre solo se saben de lo que está en el dispositivo.
+
 ## [1.9.0] - 2026-12-29
 
 ### Mejoras

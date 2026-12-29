@@ -82,6 +82,10 @@ object Prefs {
     var folder = Look.Folder.BLUE
     var icons = Look.Icons.OWN
 
+    /** Combinaciones de renombrado guardadas, por su nombre. */
+    var renames = mapOf<String, List<Rename.Step>>()
+        private set
+
     /** Cambia con cada modificación, para saber si hay que volver a pintar. */
     var version = 0
         private set
@@ -118,6 +122,7 @@ object Prefs {
     fun setSort(by: Sort, up: Boolean) { sort = by; ascending = up; save() }
     fun setEditor(ext: String, app: String?) { editors = if (app == null) editors - ext else editors + (ext to app); save() }
     fun forgetEditors() { editors = emptyMap(); save() }
+    fun keepRename(name: String, steps: List<Rename.Step>?) { renames = if (steps == null) renames - name else renames + (name to steps); save() }
 
     fun visited(path: String) {
         history = (listOf(path) + (history - path)).take(HISTORY)
@@ -192,6 +197,7 @@ object Prefs {
         .put("carpetasPrimero", foldersFirst).put("ocultos", showHidden).put("conexiones", showConnections)
         .put("historialEnTira", stripHistory).put("letra", textSize).put("lugarPestanas", tabsPlace.name)
         .put("tema", theme.name).put("colorCarpetas", folder.name).put("iconos", icons.name)
+        .put("renombrados", JSONObject().also { o -> renames.forEach { (k, v) -> o.put(k, JSONArray(v.map { JSONObject(it.toMap()) })) } })
 
     private fun paths(list: List<String>) = JSONArray(list)
 
@@ -230,6 +236,16 @@ object Prefs {
         val newStart = path(o.optString("inicio", "onedrive:")).takeIf(::known) ?: "onedrive:"
         val newPlace = TabsPlace.valueOf(o.optString("lugarPestanas", TabsPlace.BOTTOM.name))
 
+        val combos = o.optJSONObject("renombrados") ?: JSONObject()
+        val newRenames = combos.keys().asSequence().associateWith { name ->
+            val list = combos.getJSONArray(name)
+            (0 until list.length()).mapNotNull { i ->
+                val step = list.getJSONObject(i)
+                Rename.Step.from(step.keys().asSequence().associateWith { step.getString(it) })
+            }
+        }
+
+        renames = newRenames
         theme = Look.Theme.entries.firstOrNull { it.name == o.optString("tema") } ?: Look.Theme.DARK
         folder = Look.Folder.entries.firstOrNull { it.name == o.optString("colorCarpetas") } ?: Look.Folder.BLUE
         icons = Look.Icons.entries.firstOrNull { it.name == o.optString("iconos") } ?: Look.Icons.OWN

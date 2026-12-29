@@ -89,6 +89,12 @@ def write(text):
     time.sleep(0.4)
 
 
+def close_keyboard():
+    if "mInputShown=true" in sh("dumpsys input_method | grep mInputShown"):
+        sh("input keyevent 4")
+        time.sleep(1)
+
+
 def ok(what, value, detail=""):
     print(("ok     " if value else "FALLO  ") + what, "" if value else detail, flush=True)
     if not value:
@@ -502,8 +508,8 @@ def _():
     tap("uno.md", long=True)
     tap("dos.md", long=True)
     tap("Cambiar el nombre")
-    tap("Nombre")
-    tap("{nombre}")
+    tap("Añadir paso")
+    tap("Plantilla")
     tap("Número 001")
     time.sleep(1)
     shot("vista-previa")
@@ -1493,17 +1499,93 @@ def _():
     tap("pos")
     tap("Seleccionar todo")
     tap("Cambiar el nombre")
-    tap("Posición")
-    tap("nº")
-    write("1")
+    tap("Añadir paso")
+    tap("Quitar texto")
     tap("todas")
     write("4")
+    close_keyboard()
+    tap("Añadir paso")
+    tap("Insertar texto")
     tap("Texto")
     write("Foto-")
+    close_keyboard()
     time.sleep(1)
     shot("posicion")
     tap("Cambiar 2")
     ok("quita e inserta por posición", until(lambda: exists("pos/Foto-2026.txt") and exists("pos/Foto-2027.txt")), sh(f"ls {BASE}/pos"))
+
+
+@step("renombrar-carpeta-y-guardados")
+def _():
+    sh(f"mkdir -p {BASE}/ren/dentro; echo 1 > {BASE}/ren/a.txt; echo 2 > {BASE}/ren/dentro/b.txt")
+    pruebas()
+    tap("ren")
+    tap("Seleccionar todo")
+    tap("Cambiar el nombre")
+    tap("Lo de dentro de las carpetas")
+    tap("Buscar y reemplazar", part=True)
+    tap("Añadir paso")
+    tap("Numerar")
+    time.sleep(1)
+    ok("enseña lo de dentro", find("b.txt", part=True), str([x["text"] for x in nodes()]))
+    shot("pasos")
+    tap("Guardados")
+    tap("Guardar esta")
+    write("Numerados")
+    tap("Guardar")
+    close_keyboard()
+    tap("Cambiar 3")
+    ok("cambia la carpeta y lo de dentro", until(lambda: exists("ren/a 1.txt") or exists("ren/a 2.txt")) and until(lambda: "dentro " in sh(f"ls {BASE}/ren")),
+       sh(f"ls -R {BASE}/ren"))
+    tap("Deshacer")
+    ok("deshacer lo devuelve", until(lambda: exists("ren/a.txt") and exists("ren/dentro/b.txt")), sh(f"ls -R {BASE}/ren"))
+    tap("Seleccionar todo")
+    tap("Cambiar el nombre")
+    tap("Guardados")
+    tap("Numerados")
+    ok("recupera la combinación", find("Numerar", part=True))
+    sh(f"rm -r {BASE}/ren")
+
+
+@step("propiedades-y-formatos")
+def _():
+    import zipfile
+    sh(f"mkdir -p {BASE}/fmt/sub; echo abc > {BASE}/fmt/sub/x.txt")
+    open("/tmp/lista.csv", "w").write("nombre;nota\nAna;7,5\nEva;9\n")
+    open("/tmp/datos.json", "w").write('{"clave":"valor","lista":[1,2]}')
+    with zipfile.ZipFile("/tmp/texto.odt", "w") as z:
+        z.writestr("content.xml", '<office:document-content xmlns:office="o" xmlns:text="t"><office:body><office:text><text:h>Titular</text:h><text:p>Parrafo del documento</text:p></office:text></office:body></office:document-content>')
+    with zipfile.ZipFile("/tmp/libro.epub", "w") as z:
+        z.writestr("META-INF/container.xml", '<container><rootfiles><rootfile full-path="l.opf"/></rootfiles></container>')
+        z.writestr("l.opf", '<package><manifest><item id="a" href="c.xhtml"/></manifest><spine><itemref idref="a"/></spine></package>')
+        z.writestr("c.xhtml", "<html><body><h1>Capitulo primero</h1></body></html>")
+    open("/tmp/carta.rtf", "w").write("{\\rtf1\\ansi Carta de prueba\\par}")
+    for name in ["lista.csv", "datos.json", "texto.odt", "libro.epub", "carta.rtf"]:
+        adb("push", "/tmp/" + name, f"{BASE}/fmt/{name}")
+    pruebas()
+    tap("fmt")
+    for name, texts in [("lista.csv", ["Ana", "7,5"]), ("datos.json", ['"clave": "valor"']), ("texto.odt", ["Titular"]), ("libro.epub", ["Capitulo primero"]), ("carta.rtf", ["Carta de prueba"])]:
+        tap(name, long=True)
+        tap("Vista previa")
+        for text in texts:
+            ok(f"{name}: se ve «{text}»", find(text, part=True, wait=15), str([x["text"] for x in nodes()])[:500])
+        shot("ver-" + name.replace(".", "-"))
+        if name == "lista.csv":
+            tap("Texto")
+            ok("el CSV como texto", find("Ana;7,5", part=True, wait=10))
+        tap("Cerrar la vista previa")
+        sh("input keyevent 4")
+    tap("lista.csv", long=True)
+    tap("Propiedades")
+    ok("sumas del archivo", find("SHA-256", wait=15))
+    shot("propiedades-archivo")
+    sh("input keyevent 4")
+    sh("input keyevent 4")
+    tap("sub", long=True)
+    tap("Propiedades")
+    ok("cuenta lo de la carpeta", find("1 archivo y 0 carpetas", wait=15), str([x["text"] for x in nodes()]))
+    shot("propiedades-carpeta")
+    sh(f"rm -r {BASE}/fmt")
 
 
 def add(kind, port="", folder=""):
@@ -2228,7 +2310,6 @@ def _():
     tap("Seleccionar todo")
     tap("Cambiar el nombre")
     tap("Buscar")
-    tap("Buscar", last=True)
     write("IMG_")
     tap("Cambiar por")
     write("Excursion%s")
