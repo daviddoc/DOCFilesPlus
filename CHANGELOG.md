@@ -4,6 +4,15 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ## [Sin publicar]
 
+### Nuevas funcionalidades
+
+- **Extraer sin crear una carpeta.** Si un comprimido trae archivos sueltos, lo dice y eliges: sueltos en la misma carpeta o en una con su nombre. Si alguno ya existe, puedes sobrescribirlo ahí mismo.
+- **Sobrescribir solo si es más nuevo.**
+
+### Mejoras
+
+- La pregunta sobre lo que ya existe es como en DOCFiles de escritorio: un archivo cada vez, con el tamaño y la fecha de los dos, y una casilla para contestar lo mismo a todos.
+
 ## [1.7.0] - 2026-12-28
 
 ### Nuevas funcionalidades

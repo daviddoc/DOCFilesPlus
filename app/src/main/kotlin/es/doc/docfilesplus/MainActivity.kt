@@ -26,6 +26,7 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.BaseAdapter
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -432,6 +433,10 @@ class MainActivity : Screen(bare = true) {
         Browser.clash?.let {
             Browser.clash = null
             showClash(it)
+        }
+        Browser.loose?.let {
+            Browser.loose = null
+            showLoose(it)
         }
         Browser.locked?.let {
             Browser.locked = null
@@ -1635,7 +1640,7 @@ class MainActivity : Screen(bare = true) {
     override fun onDestroy() {
         // Si la pantalla se cierra con la pregunta abierta, cuenta como no contestada.
         lockDialog?.dismiss()
-        clashDialog?.dismiss()
+        sheets.toList().forEach { it.dismiss() }
         super.onDestroy()
     }
 
@@ -1774,114 +1779,159 @@ class MainActivity : Screen(bare = true) {
         field.requestFocus()
     }
 
-    private var clashDialog: AlertDialog? = null
+    /** Las preguntas abiertas en la parte de abajo. */
+    private val sheets = HashSet<AlertDialog>()
 
-    /** Lo que ya existe en el destino: con uno solo, tres botones; con varios, una lista y lo mismo para todos. */
-    private fun showClash(clash: Browser.Clash) {
-        var going = false
-        val where = if (clash.folder.isEmpty()) "su carpeta" else "«${Disks.label(clash.folder)}»"
-        val files = clash.conflicts.flatMap { it.all() }.filter { !it.folders }
-        val only = clash.conflicts.singleOrNull()?.takeIf { it.inside.isEmpty() }
-        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        fun go() {
-            going = true
-            clashDialog?.dismiss()
+    /** Lo que se ve en una pregunta. [all]: texto de la casilla para contestar igual a las demás, si hay más. */
+    private class Ask(
+        val title: String, val counter: String, val body: View, val all: String?, val answers: List<Pair<String, (Boolean) -> Unit>>,
+        val foot: String, val danger: Boolean = false,
+    )
+
+    /** Preguntas de una en una, abajo y con los botones siempre en el mismo sitio. [next] da la siguiente, o null al acabar. */
+    private fun askEach(next: () -> Ask?, go: () -> Unit, cancel: () -> Unit) {
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(16), dp(18), 0)
         }
-        // En SMB y FTP no hay papelera: lo que se sustituye no se puede recuperar.
-        if (files.any { !Disks.hasTrash(it.there.path) && Conflict.Choice.REPLACE in it.options }) {
-            column.addView(Ui.text(this, "${Disks.find(files[0].there.path)?.label} no tiene papelera: lo que sustituyas se borra para siempre.", 14f, Ui.BAD).apply { setPadding(dp(24), dp(10), dp(24), 0) })
-        }
-        if (only != null) {
-            column.addView(facts(only, name = true).apply { setPadding(dp(24), dp(10), dp(24), dp(10)) })
-            for (choice in only.options) {
-                column.addView(Ui.chip(this, choice.label, 0, if (choice == only.choice) Ui.ACCENT else Ui.CHIP) {
-                    only.choice = choice
-                    go()
-                }.apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(Ui.MATCH, dp(48)).apply { setMargins(dp(24), dp(4), dp(24), dp(4)) })
+        var finished = false
+        lateinit var dialog: AlertDialog
+        var shownAt = 0L
+        fun fill() {
+            val ask = next()
+            if (ask == null) {
+                finished = true
+                dialog.dismiss()
+                return
             }
-        } else {
-            lateinit var rows: ClashRows
-            if (files.size > 1) {
-                column.addView(Ui.text(this, if (files.size < clash.conflicts.sumOf { it.all().size }) "Para todos los archivos" else "Para todos", 14f, Ui.DIM).apply { setPadding(dp(24), dp(10), dp(24), dp(2)) })
-                column.addView(HorizontalScrollView(this).apply {
-                    isHorizontalScrollBarEnabled = false
-                    addView(LinearLayout(context).apply {
-                        setPadding(dp(20), dp(2), dp(12), dp(8))
-                        for (choice in listOf(Conflict.Choice.REPLACE, Conflict.Choice.BOTH, Conflict.Choice.SKIP)) {
-                            addView(Ui.chip(context, choice.label, 0) {
-                                Conflict.chooseAll(clash.conflicts, choice)
-                                rows.refresh()
-                            })
-                        }
-                    })
+            shownAt = android.os.SystemClock.uptimeMillis()
+            column.removeAllViews()
+            column.addView(LinearLayout(this).apply {
+                addView(Ui.text(context, ask.title, 16.5f).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.MIDDLE }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+                addView(Ui.text(context, ask.counter, 13f, Ui.DIM).apply { setPadding(dp(10), dp(3), 0, 0) })
+            })
+            column.addView(ask.body)
+            val all = CheckBox(this).apply {
+                text = ask.all.orEmpty()
+                textSize = 15f
+                setTextColor(Ui.TEXT)
+                minHeight = dp(48)
+                visibility = if (ask.all == null) View.GONE else View.VISIBLE
+            }
+            column.addView(all, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = dp(6) })
+            for (pair in ask.answers.chunked(2)) {
+                column.addView(LinearLayout(this).apply {
+                    for ((label, run) in pair) {
+                        addView(Ui.chip(context, label, 0) {
+                            // Un doble toque no contesta también a la siguiente.
+                            if (android.os.SystemClock.uptimeMillis() - shownAt > 250) {
+                                run(all.isChecked)
+                                fill()
+                            }
+                        }.apply { gravity = Gravity.CENTER; setPadding(dp(6), 0, dp(6), 0) }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { setMargins(dp(3), dp(4), dp(3), dp(4)) })
+                    }
                 })
             }
-            rows = ClashRows(clash)
-            column.addView(ListView(this).apply {
-                divider = null
-                adapter = rows
-            }, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
+            column.addView(Ui.text(this, ask.foot, 13f, if (ask.danger) Ui.BAD else Ui.DIM).apply { setPadding(dp(3), dp(6), 0, 0) })
         }
-        val count = clash.conflicts.size
-        clashDialog = AlertDialog.Builder(this)
-            .setTitle(if (only != null) "Ya existe en $where" else if (count == 1) "«${clash.conflicts[0].from.name}» ya existe en $where" else "$count ya existen en $where")
-            .setView(column)
-            .apply { if (only == null) setPositiveButton("Continuar") { _, _ -> going = true } }
+        dialog = AlertDialog.Builder(this)
+            .setView(ScrollView(this).apply { addView(column) })
             .setNegativeButton("Cancelar", null)
             .setOnDismissListener {
-                clashDialog = null
-                if (going) clash.go() else clash.cancel()
+                sheets -= dialog
+                if (finished) go() else cancel()
             }
-            .show()
+            .create()
+        dialog.setCanceledOnTouchOutside(false)
+        dialog.window?.setGravity(Gravity.BOTTOM)
+        fill()
+        sheets += dialog
+        dialog.show()
     }
 
-    /** Tamaño y fecha de los dos. */
-    private fun facts(conflict: Conflict, name: Boolean): LinearLayout = LinearLayout(this).apply {
+    /** Lo que ya existe en el destino, como en DOCFiles de escritorio. */
+    private fun showClash(clash: Browser.Clash) {
+        val questions = Questions(clash.conflicts)
+        askEach({
+            questions.current?.let { conflict ->
+                val folder = Paths.parent(conflict.there.path)
+                val alike = questions.alike().size
+                val what = if (conflict.folders) "carpetas" else "archivos"
+                val mixed = questions.total > alike + questions.position - 1
+                val trash = Disks.hasTrash(conflict.there.path)
+                val replaceable = Questions.Answer.REPLACE in questions.answers(conflict)
+                Ask(
+                    (if (conflict.folders) "La carpeta " else "") + "«${conflict.from.name}» ya existe en ${Disks.label(folder)}",
+                    if (questions.total > 1) "${questions.position} de ${questions.total}" else "",
+                    if (conflict.folders) Ui.text(this, merging(conflict), 14f, Ui.DIM).apply { setPadding(0, dp(10), 0, 0) } else facts(conflict),
+                    if (alike < 2) null else if (questions.position > 1 && !mixed) "Aplicar a los $alike que quedan".let { if (conflict.folders) it.replace("los", "las") else it }
+                    else "Aplicar a ${if (conflict.folders) "las" else "los"} $alike" + if (mixed) " $what" else "",
+                    questions.answers(conflict).map { answer -> answerLabel(answer, conflict.folders) to { all -> questions.answer(answer, all) } },
+                    when {
+                        conflict.folders -> "Combinar no borra nada: por lo repetido de dentro se pregunta después."
+                        conflict.locked -> "El que ya estaba tiene cambios sin subir y no se puede sobrescribir."
+                        !replaceable -> "Un archivo no puede sobrescribir una carpeta, ni al revés."
+                        trash -> "Lo que se sobrescribe va a la papelera."
+                        else -> "${Disks.find(conflict.there.path)?.label} no tiene papelera: lo que se sobrescribe se borra para siempre."
+                    },
+                    danger = !trash && replaceable,
+                )
+            }
+        }, clash.go, clash.cancel)
+    }
+
+    private fun answerLabel(answer: Questions.Answer, folders: Boolean) = when (answer) {
+        Questions.Answer.BOTH -> if (folders) "Conservar las dos" else "Conservar los dos"
+        Questions.Answer.SKIP -> "Omitir"
+        Questions.Answer.REPLACE -> "Sobrescribir"
+        Questions.Answer.NEWER -> "Solo si es más nuevo"
+        Questions.Answer.MERGE -> "Combinar"
+    }
+
+    private fun merging(conflict: Conflict): String {
+        val files = conflict.inside.flatMap { it.all() }.count { !it.folders }
+        return if (files == 0) "Dentro no hay ningún archivo repetido." else "Dentro se ${if (files == 1) "repite 1 archivo" else "repiten $files archivos"}."
+    }
+
+    /** Tamaño y fecha de los dos, uno al lado del otro. */
+    private fun facts(conflict: Conflict): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        fun line(text: String, color: Int = Ui.DIM) = addView(Ui.text(context, text, 13f, color))
-        fun about(item: RemoteItem) = if (item.isDir) "carpeta" else listOf(moment(item, moments), size(item.size)).filter { it.isNotEmpty() }.joinToString("  ·  ")
-        if (name) addView(Ui.text(context, conflict.from.name, 15.5f).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.MIDDLE })
-        when {
-            conflict.folders -> line("Las dos carpetas se juntan" + if (conflict.inside.isEmpty()) "; dentro no hay nada repetido" else "")
-            else -> {
-                line("Nuevo:  ${about(conflict.from)}" + if (conflict.age > 0) "  ·  más reciente" else "")
-                line("Ya hay:  ${about(conflict.there)}" + if (conflict.age < 0) "  ·  más reciente" else "")
-                if (conflict.same) line("Parecen iguales", Ui.GOOD)
-                if (conflict.locked) line("El que hay tiene cambios sin subir", Ui.WARN)
-            }
+        setPadding(0, dp(10), 0, 0)
+        fun side(title: String, item: RemoteItem, newer: Boolean) = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(Ui.text(context, title, 13f, Ui.DIM))
+            addView(Ui.text(context, if (item.isDir) "carpeta" else size(item.size), 15f).apply { typeface = mono })
+            addView(Ui.text(context, moment(item, moments), 15f).apply { typeface = mono })
+            addView(Ui.text(context, if (newer) "Más nuevo" else "", 13f, Ui.INFO))
         }
+        addView(LinearLayout(context).apply {
+            addView(side("Ya estaba", conflict.there, conflict.age < 0), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+            addView(side("El nuevo".takeIf { Disks.isStaged(conflict.from.path) } ?: "El que se copia", conflict.from, conflict.age > 0), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        })
+        if (conflict.same) addView(Ui.text(context, "Parecen iguales", 13f, Ui.GOOD))
     }
 
-    private inner class ClashRows(val clash: Browser.Clash) : BaseAdapter() {
-        private var shown = clash.conflicts.flatMap { it.shown() }
-        fun refresh() {
-            shown = clash.conflicts.flatMap { it.shown() }
-            notifyDataSetChanged()
-        }
-        override fun getCount() = shown.size
-        override fun getItem(position: Int) = shown[position]
-        override fun getItemId(position: Int) = position.toLong()
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val conflict = shown[position]
-            val nested = conflict !in clash.conflicts
-            val head = LinearLayout(this@MainActivity).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                val folder = if (nested) Paths.parent(conflict.there.path).removePrefix(clash.folder).trim('/') + "/" else ""
-                addView(Ui.text(context, folder + conflict.from.name, 15.5f).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.MIDDLE }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { marginEnd = dp(8) })
-                addView(Ui.chip(context, "${conflict.choice.label} ▾", 0) {}.apply {
-                    contentDescription = "${conflict.from.name}: ${conflict.choice.label}"
-                    setOnClickListener { chip ->
-                        menu(chip, *conflict.options.map { option -> option.label to { conflict.choice = option; refresh() } }.toTypedArray())
-                    }
-                }, LinearLayout.LayoutParams(Ui.WRAP, dp(42)))
+    /** Un comprimido que trae varias cosas sin una carpeta que las reúna. */
+    private fun showLoose(loose: Browser.Loose) {
+        var at = 0
+        val all = loose.bundles
+        askEach({
+            all.getOrNull(at)?.let { bundle ->
+                val parts = listOf(bundle.files to "archivo", bundle.folders to "carpeta").filter { it.first > 0 }.joinToString(" y ") { (n, word) -> if (n == 1) "1 $word" else "$n ${word}s" }
+                fun answer(apart: Boolean): (Boolean) -> Unit = { toAll ->
+                    val end = if (toAll) all.size else at + 1
+                    while (at < end) all[at++].apart = apart
+                }
+                Ask(
+                    if (bundle.folders == 0) "«${bundle.archive}» solo trae archivos sueltos" else "«${bundle.archive}» trae elementos sueltos",
+                    if (all.size > 1) "${at + 1} de ${all.size}" else "",
+                    Ui.text(this, "$parts, sin una carpeta que los reúna. ¿Dónde los dejo?", 14f, Ui.DIM).apply { setPadding(0, dp(10), 0, 0) },
+                    if (all.size - at < 2) null else if (at == 0) "Aplicar a los ${all.size}" else "Aplicar a los ${all.size - at} que quedan",
+                    listOf("Sueltos aquí" to answer(false), "En una carpeta" to answer(true)),
+                    "Aquí: ${Disks.label(bundle.to)}.  Carpeta: ${bundle.folder}.",
+                )
             }
-            return LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(if (nested) 40 else 24), dp(8), dp(20), dp(8))
-                addView(head)
-                addView(facts(conflict, name = false))
-            }
-        }
+        }, loose.go, loose.cancel)
     }
 
     private fun share() = Browser.share(this) { files ->

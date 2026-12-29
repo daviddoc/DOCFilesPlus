@@ -76,6 +76,40 @@ fun appTests() {
         val errors = items.mapNotNull { item -> runCatching { placing.place(item, "movil:a", found.firstOrNull { it.from.path == item.path }, taken) }.exceptionOrNull()?.message }
         return placing to errors
     }
+    /** Combinar todas las carpetas y sobrescribir todos los archivos que se puedan; el resto, conservar los dos. */
+    fun overwrite(list: List<Conflict>) {
+        val q = Questions(list)
+        while (true) {
+            val now = q.current ?: break
+            q.answer(if (now.folders) Questions.Answer.MERGE else if (Questions.Answer.REPLACE in q.answers(now)) Questions.Answer.REPLACE else Questions.Answer.BOTH, true)
+        }
+    }
+    test("repetidos: preguntas de una en una") {
+        val old = "2026-01-01T10:00:00Z"; val new = "2026-01-05T10:00:00Z"
+        fun file(name: String, from: String, there: String) = Conflict(RemoteItem(name, "movil:de/$name", false, 1, from), RemoteItem(name, "movil:a/$name", false, 2, there))
+        fun set(): List<Conflict> {
+            val inside = listOf(file("d", new, old), file("e", old, new))
+            return listOf(file("a", new, old), Conflict(RemoteItem("f", "movil:de/f", true, -1, ""), RemoteItem("f", "movil:a/f", true, -1, ""), inside),
+                file("b", old, new), file("c", "", old), file("g", old, old), file("x", new, old).apply { locked = true })
+        }
+        val R = Conflict.Choice.REPLACE; val S = Conflict.Choice.SKIP; val B = Conflict.Choice.BOTH; val M = Conflict.Choice.MERGE
+        // Solo si es más nuevo, a todos: más antiguo o igual se omite, sin fecha se quedan los dos, y lo que tiene cambios sin subir se pregunta.
+        var all = set(); var q = Questions(all)
+        check(q.total == 8 && q.position == 1 && q.current!!.from.name == "a" && q.alike().size == 7)
+        q.answer(Questions.Answer.NEWER, true)
+        check(q.current!!.from.name == "f" && q.current!!.folders && q.answers(q.current!!) == listOf(Questions.Answer.MERGE, Questions.Answer.BOTH, Questions.Answer.SKIP))
+        q.answer(Questions.Answer.MERGE, false)
+        check(q.current!!.from.name == "x" && q.position == 8 && q.answers(q.current!!) == listOf(Questions.Answer.BOTH, Questions.Answer.SKIP))
+        q.answer(Questions.Answer.SKIP, false)
+        check(q.current == null && all.flatMap { it.all() }.map { it.choice } == listOf(R, M, R, S, S, B, S, S)) { "${all.flatMap { it.all() }.map { it.choice }}" }
+        // De una en una, y una carpeta omitida se lleva las preguntas de dentro.
+        all = set(); q = Questions(all)
+        q.answer(Questions.Answer.REPLACE, false); check(q.position == 2 && q.total == 8)
+        q.answer(Questions.Answer.SKIP, true); check(q.total == 6 && q.current!!.from.name == "b" && q.position == 3) { "${q.total} ${q.position}" }
+        q.answer(Questions.Answer.BOTH, true); check(q.current == null && all[2].choice == B && all[5].choice == B && all[0].choice == R && all[1].choice == S)
+        // Una sola.
+        q = Questions(listOf(file("a", new, old))); check(q.total == 1 && q.alike().size == 1); q.answer(Questions.Answer.REPLACE, true); check(q.current == null)
+    }
     test("repetidos: qué se encuentra y qué se propone") { d ->
         val disk = world(d)
         val found = Conflict.find(disk.list("de"), "movil:a", Watch()) { disk.list(Paths.raw(it)) }.associateBy { it.from.name }
@@ -85,7 +119,7 @@ fun appTests() {
         check(found["fotos"]!!.let { it.folders && it.choice == Conflict.Choice.MERGE && it.inside.map { i -> i.from.name } == listOf("uno.jpg") && Conflict.Choice.REPLACE !in it.options })
         check(found["cosa"]!!.let { Conflict.Choice.REPLACE !in it.options && it.choice == Conflict.Choice.BOTH })
         check(found["fotos"]!!.shown().size == 2)
-        Conflict.chooseAll(found.values.toList(), Conflict.Choice.REPLACE)
+        overwrite(found.values.toList())
         check(found["acta.txt"]!!.choice == Conflict.Choice.REPLACE && found["fotos"]!!.choice == Conflict.Choice.MERGE && found["fotos"]!!.inside[0].choice == Conflict.Choice.REPLACE && found["cosa"]!!.choice == Conflict.Choice.BOTH)
         found["fotos"]!!.choice = Conflict.Choice.SKIP; check(found["fotos"]!!.shown().size == 1)
         found["acta.txt"]!!.locked = true; check(Conflict.Choice.REPLACE !in found["acta.txt"]!!.options)
@@ -112,7 +146,7 @@ fun appTests() {
     test("repetidos: sustituir manda el anterior a la papelera") { d ->
         for (move in listOf(false, true)) {
             val root = File(d, "$move"); val disk = world(root)
-            val (placing, errors) = run(disk, move) { Conflict.chooseAll(it, Conflict.Choice.REPLACE) }
+            val (placing, errors) = run(disk, move) { overwrite(it) }
             val now = tree(root)
             check(errors.isEmpty() && placing.placed.count { it.replaced } == 3) { "$errors ${placing.placed.count { it.replaced }}" }
             check(now["a/acta.txt"] == "nueva" && now["a/fotos/uno.jpg"] == "uno nuevo" && now["a/fotos/tres.jpg"] == "tres" && now["a/cosa/dentro.txt"] == "carpeta" && now.keys.none { "(nuevo)" in it }) { "$now" }
@@ -126,7 +160,7 @@ fun appTests() {
     test("repetidos: un fallo en cualquier paso no pierde ninguno de los dos") { d ->
         for (move in listOf(false, true)) for (fail in listOf("put:acta.txt", "put:uno.jpg", "check", "swap")) {
             val root = File(d, "$move$fail".replace(':', '-')); val disk = world(root); val before = tree(root)
-            val (placing, errors) = run(disk, move, fail) { Conflict.chooseAll(it, Conflict.Choice.REPLACE) }
+            val (placing, errors) = run(disk, move, fail) { overwrite(it) }
             val now = tree(root).values.toList() + disk.trash.list().map { File(root, "${LocalTrash.FOLDER}/${it.id}/contenido").readText() }
             check(errors.isNotEmpty() || placing.problems.isNotEmpty()) { "$move $fail no avisa" }
             for ((path, text) in before) check(text in now) { "$move $fail: se ha perdido $path" }

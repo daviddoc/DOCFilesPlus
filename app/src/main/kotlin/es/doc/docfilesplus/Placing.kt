@@ -6,12 +6,15 @@ import kotlin.math.abs
 
 /** Algo que se va a dejar en una carpeta donde ya hay otra cosa con ese nombre. [inside]: lo repetido dentro, si los dos son carpetas. */
 class Conflict(val from: RemoteItem, val there: RemoteItem, val inside: List<Conflict> = emptyList()) {
-    enum class Choice(val label: String) { REPLACE("Sustituir"), MERGE("Combinar"), BOTH("Conservar los dos"), SKIP("Omitir") }
+    enum class Choice { REPLACE, MERGE, BOTH, SKIP }
 
     val folders = from.isDir && there.isDir
 
     /** Lo que hay tiene cambios sin subir: sustituirlo los perdería. */
     var locked = false
+
+    /** Se conocen las dos fechas. */
+    val dated = listOf(from, there).all { runCatching { Instant.parse(it.modified) }.isSuccess }
 
     /** Positivo si lo nuevo es más reciente, negativo si lo es lo que hay y 0 si no se sabe o es igual. */
     val age: Long = runCatching { Instant.parse(from.modified).toEpochMilli() - Instant.parse(there.modified).toEpochMilli() }.getOrNull()?.takeIf { abs(it) > SAME_MS } ?: 0
@@ -72,11 +75,6 @@ class Conflict(val from: RemoteItem, val there: RemoteItem, val inside: List<Con
         /** FAT guarda las fechas de dos en dos segundos. */
         private const val SAME_MS = 2_000L
 
-        /** Elige lo mismo para todos los archivos. Las carpetas se siguen combinando. */
-        fun chooseAll(list: List<Conflict>, choice: Choice) = list.flatMap { it.all() }.filter { !it.folders }.forEach {
-            it.choice = if (choice in it.options) choice else Choice.BOTH
-        }
-
         /** Busca lo repetido. Solo entra en las carpetas que están en los dos sitios. */
         fun find(items: List<RemoteItem>, folder: String, watch: Watch, list: (String) -> List<RemoteItem>): List<Conflict> {
             watch.check()
@@ -90,6 +88,44 @@ class Conflict(val from: RemoteItem, val there: RemoteItem, val inside: List<Con
                 if (!seen.add(name)) return@mapNotNull null
                 Conflict(item, other, if (item.isDir && other.isDir) find(list(item.path), other.path, watch, list) else emptyList())
             }
+        }
+    }
+}
+
+/** Las preguntas sobre lo repetido, de una en una. */
+class Questions(private val conflicts: List<Conflict>) {
+    enum class Answer { BOTH, SKIP, REPLACE, NEWER, MERGE }
+
+    private val answered = HashSet<Conflict>()
+    private fun asked() = conflicts.flatMap { it.shown() }
+
+    /** La siguiente sin contestar, o null si ya están todas. Lo de dentro de una carpeta solo se pregunta si se combina. */
+    val current get() = asked().firstOrNull { it !in answered }
+    val total get() = asked().size
+    val position get() = asked().count { it in answered } + 1
+
+    /** Las que quedan como la actual, con ella: archivos si es un archivo, carpetas si es una carpeta. */
+    fun alike(): List<Conflict> = current?.let { now -> asked().filter { it !in answered && it.folders == now.folders } }.orEmpty()
+
+    fun answers(conflict: Conflict): List<Answer> = when {
+        conflict.folders -> listOf(Answer.MERGE, Answer.BOTH, Answer.SKIP)
+        Conflict.Choice.REPLACE in conflict.options -> listOf(Answer.BOTH, Answer.SKIP, Answer.REPLACE, Answer.NEWER)
+        else -> listOf(Answer.BOTH, Answer.SKIP)
+    }
+
+    /** Con [toAll], también a las demás como esta. Las que no admiten esa respuesta se siguen preguntando. */
+    fun answer(answer: Answer, toAll: Boolean) {
+        val now = current ?: return
+        for (conflict in if (toAll) alike().filter { answer in answers(it) } else listOf(now)) {
+            conflict.choice = when (answer) {
+                Answer.BOTH -> Conflict.Choice.BOTH
+                Answer.SKIP -> Conflict.Choice.SKIP
+                Answer.REPLACE -> Conflict.Choice.REPLACE
+                Answer.MERGE -> Conflict.Choice.MERGE
+                // Sin las dos fechas no se sabe cuál es más nuevo: se quedan los dos.
+                Answer.NEWER -> if (!conflict.dated) Conflict.Choice.BOTH else if (conflict.age > 0) Conflict.Choice.REPLACE else Conflict.Choice.SKIP
+            }
+            answered += conflict
         }
     }
 }

@@ -62,21 +62,22 @@ Mientras se copia, el icono de pegar es un cuadrado que se llena con el porcenta
 - Si Android cierra la app a mitad, al volver te avisa de lo que se quedó sin copiar.
 
 ## Si ya hay algo con ese nombre
-Pregunta antes de escribir nada, al copiar, al mover y al extraer. En cada archivo, o en todos a la vez, eliges:
+Pregunta antes de escribir nada, al copiar, al mover y al extraer. Va de uno en uno, con el tamaño y la fecha de los dos, y se contesta con un toque:
 
-- **Sustituir:** el anterior va a la papelera, y solo cuando el nuevo ya está entero a su lado.
 - **Conservar los dos:** el nuevo se guarda con un número, como `acta (2).txt`.
 - **Omitir:** ese no se copia. Al mover, se queda donde estaba.
+- **Sobrescribir:** el anterior va a la papelera, y solo cuando el nuevo ya está entero a su lado.
+- **Solo si es más nuevo:** sobrescribe si el nuevo es más reciente y, si no, lo omite. Si no se sabe la fecha, conserva los dos.
 
-De entrada nada se sustituye. Si los dos archivos parecen iguales, propone omitirlo: en el móvil compara el contenido; con la nube y los servidores, el tamaño y la fecha.
+Para hacer lo mismo con todos, marca antes **Aplicar a los…**. Hasta que contestas la última no se escribe nada, así que «Cancelar» lo deja todo como estaba.
 
-Dos **carpetas** con el mismo nombre se combinan: se juntan y lo repetido de dentro sale también en la lista.
+Con dos **carpetas** del mismo nombre eliges combinarlas, conservar las dos u omitirla. Al combinarlas, después pregunta por los archivos repetidos de dentro.
 
-- En el móvil, «Deshacer» recupera lo sustituido. En las nubes está en la papelera de su web.
-- **En SMB y FTP no hay papelera:** lo que sustituyas se borra para siempre, y se avisa en rojo.
-- Un archivo con cambios sin subir no se puede sustituir hasta que se suban.
+- En el móvil, «Deshacer» recupera lo sobrescrito. En las nubes está en la papelera de su web.
+- **En SMB y FTP no hay papelera:** lo que sobrescribas se borra para siempre, y se avisa en rojo.
+- Un archivo con cambios sin subir no se puede sobrescribir hasta que se suban.
 
-@captura repetidos: Elegir en cada archivo o en todos
+@captura repetidos: Una pregunta por archivo, o la misma respuesta para todos
 
 ## Guardar algo desde otra app
 En la otra app, toca **Compartir** y elige DOCFiles+. Vale para textos y para archivos de cualquier tipo, uno o varios.
@@ -228,7 +229,10 @@ Selecciona varios y toca el lápiz. Puedes buscar y reemplazar, numerar, o inser
 - **Sacar solo una parte:** entra, selecciona y toca «Extraer».
 - **Sacarlo todo:** entra y toca «Extraer todo», o selecciónalo y elige **⋮** → «Extraer aquí» o «Extraer en…». Vale para varios a la vez, aunque sean de tipos distintos.
 
-Si dentro hay varios elementos sueltos, van a una carpeta con el nombre del comprimido.
+Si dentro hay varios elementos **sueltos**, lo dice y eliges:
+
+- **Sueltos aquí:** en la misma carpeta. Si alguno ya existe, pregunta si sobrescribirlo. Sirve para actualizar archivos con los de un ZIP.
+- **En una carpeta:** en una nueva con el nombre del comprimido.
 
 @captura comprimido: Dentro de un ZIP
 
