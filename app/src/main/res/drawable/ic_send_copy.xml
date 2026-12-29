@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Propio, al estilo de Breeze -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
+    android:viewportWidth="16" android:viewportHeight="16">
+    <path android:pathData="M9,2 H14 V14 H9 Z M10,3 V13 H13 V3 Z M2,7.5 H6.3 L4.5,5.7 L5.2,5 L8.2,8 L5.2,11 L4.5,10.3 L6.3,8.5 H2 Z" android:fillType="evenOdd" android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="0.2" />
+    <path android:pathData="M3,1.5 H4 V3 H5.5 V4 H4 V5.5 H3 V4 H1.5 V3 H3 Z" android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="0.2" />
+</vector>

@@ -6,6 +6,7 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ### Nuevas funcionalidades
 
+- **Dos paneles en la tableta,** cada uno con sus pestañas, su ruta y su vista: uno encima del otro en vertical y lado a lado en horizontal. Lo seleccionado se copia o se mueve al otro con un botón, o arrastrándolo. Se puede volver a un solo panel desde ⋮.
 - **Renombrado por pasos, como en DOCFiles de escritorio:** buscar y reemplazar, insertar, quitar, numerar, poner la fecha (también la de la foto), mayúsculas y plantillas. Cada paso se puede desactivar o reordenar. Se pueden excluir o escribir nombres a mano, incluir lo de dentro de las carpetas y guardar combinaciones.
 - **Propiedades completas:** tamaño y contenido de las carpetas, espacio libre, datos de fotos, vídeos y documentos, y comprobación MD5, SHA-1 y SHA-256.
 - **Vista previa** de CSV y TSV como tabla, LibreOffice (ODT, ODS y ODP), RTF y EPUB.

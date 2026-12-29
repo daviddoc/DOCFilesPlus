@@ -19,6 +19,11 @@ object Prefs {
         private set
     var tabs = listOf("onedrive:")
         private set
+    /** Las del segundo panel de la tableta. */
+    var tabs2 = listOf("onedrive:")
+        private set
+    var twoPanes = true
+        private set
     /** Las pestañas cerradas, la última primero. */
     var closed = emptyList<String>()
         private set
@@ -117,7 +122,8 @@ object Prefs {
     }
 
     fun setStart(path: String) { startFolder = path; save() }
-    fun setTabs(paths: List<String>) { if (paths != tabs) { tabs = paths; save() } }
+    fun setTabs(paths: List<String>, second: List<String>) { if (paths != tabs || second != tabs2) { tabs = paths; tabs2 = second; save() } }
+    fun setTwoPanes(on: Boolean) { twoPanes = on; save() }
     fun setClosed(paths: List<String>) { closed = paths.take(CLOSED); save() }
     fun setSort(by: Sort, up: Boolean) { sort = by; ascending = up; save() }
     fun setEditor(ext: String, app: String?) { editors = if (app == null) editors - ext else editors + (ext to app); save() }
@@ -188,7 +194,7 @@ object Prefs {
     fun write(): JSONObject = JSONObject()
         .put("app", "DOCFiles+").put("formato", 1)
         .put("inicio", startFolder)
-        .put("pestanas", paths(tabs)).put("cerradas", paths(closed)).put("favoritos", paths(favorites)).put("historial", paths(history))
+        .put("pestanas", paths(tabs)).put("pestanas2", paths(tabs2)).put("dosPaneles", twoPanes).put("cerradas", paths(closed)).put("favoritos", paths(favorites)).put("historial", paths(history))
         .put("fijados", JSONObject().also { o -> pins.forEach { (k, v) -> o.put(k, JSONArray(v)) } })
         .put("editores", JSONObject(editors))
         .put("orden", sort.name).put("ascendente", ascending)
@@ -216,6 +222,7 @@ object Prefs {
         fun path(s: String) = s.also { require(Paths.place(it).isNotEmpty()) { "Ruta no válida: $it" } }
         fun list(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.getString(it) }
         val newTabs = list(o.optJSONArray("pestanas")).map(::path).filter(::known).ifEmpty { listOf("onedrive:") }
+        val newTabs2 = list(o.optJSONArray("pestanas2")).map(::path).filter(::known).ifEmpty { listOf("onedrive:") }
         val newClosed = list(o.optJSONArray("cerradas")).map(::path).filter(::known)
         val newFavorites = list(o.optJSONArray("favoritos")).map(::path).filter(::known)
         val newHistory = list(o.optJSONArray("historial")).map(::path).filter(::known)
@@ -251,6 +258,8 @@ object Prefs {
         icons = Look.Icons.entries.firstOrNull { it.name == o.optString("iconos") } ?: Look.Icons.OWN
         startFolder = newStart
         tabs = newTabs
+        tabs2 = newTabs2
+        twoPanes = o.optBoolean("dosPaneles", true)
         closed = newClosed
         favorites = newFavorites
         history = newHistory

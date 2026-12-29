@@ -20,7 +20,9 @@ import android.text.InputType
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.text.format.Formatter
+import android.view.DragEvent
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -51,15 +53,9 @@ class MainActivity : Screen(bare = true) {
     private lateinit var title: TextView
     private lateinit var subtitle: TextView
     private lateinit var menuButton: android.widget.ImageButton
-    private lateinit var upButton: View
     private lateinit var cancelButton: View
-    private lateinit var topTabs: HorizontalScrollView
-    private lateinit var bottomTabs: HorizontalScrollView
     private lateinit var progress: ProgressBar
-    private lateinit var list: ListView
-    private lateinit var notice: LinearLayout
     private lateinit var snackBar: LinearLayout
-    private lateinit var crumbs: HorizontalScrollView
     private lateinit var clipButton: ClipView
     private lateinit var unzipButton: ClipView
     /** El icono, el de extraer o el de pegar, para el que se está buscando otra carpeta. */
@@ -71,15 +67,48 @@ class MainActivity : Screen(bare = true) {
     private lateinit var filterBar: LinearLayout
     private lateinit var updateBar: LinearLayout
     private lateinit var facts: HorizontalScrollView
-    private lateinit var pages: SwipeLayout
     private lateinit var filterText: EditText
     private var sidebar: View? = null
     private var sidebarHistory = false
 
-    private val adapter = Rows()
+    /** Lo que tiene cada panel. En el móvil hay uno solo y enseña el que esté en uso. */
+    private inner class Pane(val index: Int) {
+        val adapter = Rows(this)
+        lateinit var view: View
+        lateinit var mark: View
+        lateinit var list: ListView
+        lateinit var notice: LinearLayout
+        lateinit var pages: SwipeLayout
+        lateinit var crumbs: HorizontalScrollView
+        lateinit var upButton: View
+        lateinit var topTabs: HorizontalScrollView
+        lateinit var bottomTabs: HorizontalScrollView
+        var shownTab: Browser.Tab? = null
+        var shownPath = ""
+    }
+
+    private var panes = listOf<Pane>()
+    private var dual = false
+    /** El panel en uso mientras se pinta: para pintar el otro, [Browser] se cambia a él un momento. */
+    private var focused = 0
+    private var split: LinearLayout? = null
+    private val pane get() = panes[if (dual) Browser.active else 0]
+    private val list get() = pane.list
+    private val notice get() = pane.notice
+    private val crumbs get() = pane.crumbs
+    private val upButton get() = pane.upButton
+    private val topTabs get() = pane.topTabs
+    private val bottomTabs get() = pane.bottomTabs
+    private val pages get() = pane.pages
+    private val adapter get() = pane.adapter
+    private var shownTab
+        get() = pane.shownTab
+        set(value) { pane.shownTab = value }
+    private var shownPath
+        get() = pane.shownPath
+        set(value) { pane.shownPath = value }
+
     private val updateChanged = { renderUpdate() }
-    private var shownTab: Browser.Tab? = null
-    private var shownPath = ""
     private var unsent = mapOf<String, SyncState>()
 
     /** Lo que se dice junto a cada archivo editado, y el resumen de la cabecera. */
@@ -103,7 +132,7 @@ class MainActivity : Screen(bare = true) {
         val before = unsent.size
         readWork()
         // Al terminar una subida, el tamaño y la fecha de la lista ya no son los de antes.
-        if (unsent.size < before) Browser.reload()
+        if (unsent.size < before) Browser.reloadShown()
         render()
     }
 
@@ -154,7 +183,7 @@ class MainActivity : Screen(bare = true) {
         Disks.refresh(this)
         Browser.start()
         Session.start(this)
-        Browser.reload(force = false)
+        Browser.reloadShown(force = false)
         render()
     }
 
@@ -171,26 +200,37 @@ class MainActivity : Screen(bare = true) {
     /** El móvil ha pasado de claro a oscuro. Con un cuadro abierto se espera a que se cierre, para no perder lo escrito. */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (hasWindowFocus()) followTheme()
+        arrange()
+        if (hasWindowFocus()) follow()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) followTheme()
+        if (hasFocus) follow()
     }
 
     override fun onResume() {
         super.onResume()
-        if (followTheme()) return
+        if (follow()) return
         isResumedNow = true
         readWork()
         render()
-        adapter.tellDates()
+        panes.forEach { it.adapter.tellDates() }
     }
 
     override fun onPause() {
         isResumedNow = false
         super.onPause()
+    }
+
+    /** Caben dos paneles: una tableta, sin la pantalla partida en un trozo estrecho. */
+    private fun wide() = resources.configuration.smallestScreenWidthDp >= 600
+
+    /** Rehace la pantalla si ha cambiado el tema o si ya no caben los mismos paneles. */
+    private fun follow(): Boolean {
+        if (dual == (Prefs.twoPanes && wide())) return followTheme()
+        recreate()
+        return true
     }
 
     private fun readWork() {
@@ -239,17 +279,7 @@ class MainActivity : Screen(bare = true) {
         menuButton = Ui.button(this, R.drawable.ic_menu, "Barra lateral") {
             if (inSelection()) Browser.clearSelection() else openSidebar()
         }
-        upButton = Ui.button(this, R.drawable.ic_up, "Subir una carpeta") { Browser.up() }
         cancelButton = Ui.chip(this, "Cancelar", 0) { Browser.cancel() }
-        crumbs = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            isHorizontalFadingEdgeEnabled = true
-            setFadingEdgeLength(dp(18))
-            // Al aparecer el icono de pegar queda menos sitio: la carpeta actual debe seguir a la vista.
-            addOnLayoutChangeListener { v, left, _, right, _, oldLeft, _, oldRight, _ ->
-                if (right - left != oldRight - oldLeft) v.post { crumbs.fullScroll(View.FOCUS_RIGHT) }
-            }
-        }
         fun clips(unzip: Boolean) = ClipView(this, unzip).apply {
             background = Ui.ripple(0, dp(24).toFloat())
             setOnClickListener { togglePanel(Panel.kind(unzip)) }
@@ -265,12 +295,17 @@ class MainActivity : Screen(bare = true) {
             visibility = View.GONE
             setOnClickListener { startActivity(Intent(context, ChangesActivity::class.java)) }
         }
+        dual = Prefs.twoPanes && wide()
+        Browser.dual = dual
+        panes = if (dual) listOf(Pane(0), Pane(1)) else listOf(Pane(0))
+        panes.forEach(::fill)
+        val only = panes[0]
         val top = row(56).apply {
             addView(menuButton, square)
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(4), dp(4), dp(4), dp(4))
-                addView(crumbs, LinearLayout.LayoutParams(Ui.MATCH, dp(32)))
+                if (!dual) addView(only.crumbs, LinearLayout.LayoutParams(Ui.MATCH, dp(32)))
                 // El mismo alto que la ruta: si no, al seleccionar la lista daba un salto.
                 addView(title.apply { gravity = Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(Ui.MATCH, dp(32)))
                 addView(subtitle)
@@ -280,52 +315,17 @@ class MainActivity : Screen(bare = true) {
             addView(stateButton, LinearLayout.LayoutParams(dp(48), dp(52)))
             addView(unzipButton, LinearLayout.LayoutParams(dp(52), dp(52)))
             addView(clipButton, LinearLayout.LayoutParams(dp(52), dp(52)))
-            addView(upButton, LinearLayout.LayoutParams(dp(46), dp(52)))
+            if (!dual) addView(only.upButton, LinearLayout.LayoutParams(dp(46), dp(52)))
         }
-        fun scroller() = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            isFillViewport = true
-            setBackgroundColor(Ui.SURFACE)
-        }
-        topTabs = scroller()
-        bottomTabs = scroller()
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true
             indeterminateTintList = ColorStateList.valueOf(Ui.ACCENT)
-        }
-        list = ListView(this).apply {
-            divider = null
-            adapter = this@MainActivity.adapter
-            isFastScrollEnabled = true
-            // Al girar la pantalla caben más o menos columnas.
-            addOnLayoutChangeListener { v, left, _, right, _, oldLeft, _, oldRight, _ -> if (right - left != oldRight - oldLeft) v.post { render() } }
-        }
-        notice = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(28), dp(28), dp(28), dp(28))
         }
         snackBar = row(52).apply {
             setBackgroundColor(Ui.palette.snack)
             setPadding(dp(16), 0, dp(6), 0)
             visibility = View.GONE
             setOnClickListener { visibility = View.GONE }
-        }
-        pages = SwipeLayout(this, { !list.canScrollVertically(-1) }, {
-            if (isReady(Browser.path)) Browser.refresh()
-            render()
-        }) { right ->
-            when {
-                !right -> Browser.show(Browser.current + 1)
-                Browser.current > 0 -> Browser.show(Browser.current - 1)
-                else -> openSidebar()
-            }
-        }.apply {
-            addView(list)
-            addView(notice)
-            // Flota sobre la lista: si ocupara sitio, al irse la recolocaría y cortaría una pulsación larga.
-            addView(snackBar, FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM))
-            addWheel()
         }
         bar = row(56)
         filterText = EditText(this).apply {
@@ -362,14 +362,193 @@ class MainActivity : Screen(bare = true) {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Ui.BACKGROUND)
-            for (v in listOf(top, topTabs)) addView(v, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+            addView(top, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+            if (!dual) addView(only.topTabs, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
             addView(progress, LinearLayout.LayoutParams(Ui.MATCH, dp(3)))
             addView(updateBar, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
-            addView(pages, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
-            for (v in listOf(bottomTabs, bar, facts, filterBar)) addView(v, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+            addView(if (dual) stage() else only.pages, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
+            if (!dual) addView(only.bottomTabs, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+            for (v in listOf(bar, facts, filterBar)) addView(v, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+            if (!dual) only.pages.addView(snackBar, FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM))
         }
         root = FrameLayout(this).apply { addView(column) }
         setContentView(root)
+    }
+
+    /** La lista de un panel, con su ruta y sus pestañas. */
+    private fun fill(own: Pane) {
+        fun scroller() = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = true
+            setBackgroundColor(Ui.SURFACE)
+        }
+        own.upButton = Ui.button(this, R.drawable.ic_up, "Subir una carpeta") { Browser.up() }
+        own.crumbs = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            isHorizontalFadingEdgeEnabled = true
+            setFadingEdgeLength(dp(18))
+            // Al aparecer el icono de pegar queda menos sitio: la carpeta actual debe seguir a la vista.
+            addOnLayoutChangeListener { v, left, _, right, _, oldLeft, _, oldRight, _ ->
+                if (right - left != oldRight - oldLeft) v.post { (v as HorizontalScrollView).fullScroll(View.FOCUS_RIGHT) }
+            }
+        }
+        own.topTabs = scroller()
+        own.bottomTabs = scroller()
+        own.list = ListView(this).apply {
+            divider = null
+            adapter = own.adapter
+            isFastScrollEnabled = true
+            // Al girar la pantalla caben más o menos columnas.
+            addOnLayoutChangeListener { v, left, _, right, _, oldLeft, _, oldRight, _ -> if (right - left != oldRight - oldLeft) v.post { render() } }
+        }
+        own.notice = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(28), dp(28), dp(28), dp(28))
+        }
+        own.pages = SwipeLayout(this, { !own.list.canScrollVertically(-1) }, {
+            if (isReady(Browser.path)) Browser.refresh()
+            render()
+        }) { right ->
+            when {
+                !right -> Browser.show(Browser.current + 1)
+                Browser.current > 0 -> Browser.show(Browser.current - 1)
+                else -> openSidebar()
+            }
+        }.apply {
+            addView(own.list)
+            addView(own.notice)
+            addWheel()
+        }
+    }
+
+    /** Los dos paneles, y flotando sobre ellos el aviso de abajo. */
+    private fun stage(): View {
+        split = LinearLayout(this).also { both ->
+            for (own in panes) {
+                if (own.index > 0) both.addView(View(this).apply { setBackgroundColor(Ui.palette.rule) })
+                own.mark = View(this)
+                // Tocar en cualquier sitio de un panel pasa a trabajar en él.
+                own.view = object : LinearLayout(this) {
+                    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                        if (event.actionMasked == MotionEvent.ACTION_DOWN) Browser.activate(own.index)
+                        return super.dispatchTouchEvent(event)
+                    }
+                }.apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(own.mark, LinearLayout.LayoutParams(Ui.MATCH, dp(3)))
+                    addView(LinearLayout(context).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        setBackgroundColor(Ui.SURFACE)
+                        setPadding(dp(8), 0, 0, 0)
+                        addView(own.crumbs, LinearLayout.LayoutParams(0, dp(36), 1f))
+                        addView(own.upButton, LinearLayout.LayoutParams(dp(46), dp(46)))
+                    })
+                    addView(own.topTabs)
+                    addView(own.pages, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
+                    addView(own.bottomTabs)
+                    setOnDragListener { _, event -> dragged(own, event) }
+                }
+                both.addView(own.view)
+            }
+        }
+        arrange()
+        return FrameLayout(this).apply {
+            addView(split)
+            addView(snackBar, FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM))
+        }
+    }
+
+    private fun sideBySide() = resources.configuration.let { it.screenWidthDp > it.screenHeightDp }
+
+    /** En vertical, un panel encima del otro; en horizontal, uno al lado del otro. */
+    private fun arrange() {
+        val both = split ?: return
+        val wide = sideBySide()
+        both.orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        for (i in 0 until both.childCount) {
+            val child = both.getChildAt(i)
+            val line = i == 1
+            val size = if (line) dp(2) else 0
+            child.layoutParams = LinearLayout.LayoutParams(if (wide) size else Ui.MATCH, if (wide) Ui.MATCH else size, if (line) 0f else 1f)
+        }
+        if (::root.isInitialized && root.isAttachedToWindow) render()
+    }
+
+    // ---------- arrastrar de un panel a otro ----------
+
+    private class Drag(val side: Int, val items: List<RemoteItem>, val held: RemoteItem, val untick: Boolean) {
+        var x = -1f
+        var y = -1f
+        var moved = false
+    }
+
+    /**
+     * Mantener pulsado elige, como siempre. Con dos paneles, además, lo elegido se puede arrastrar al otro;
+     * si se suelta sin moverlo, se queda en una pulsación larga y ya está.
+     */
+    private fun hold(view: View, item: RemoteItem) {
+        if (!dual) return Browser.toggle(item)
+        val chosen = if (inSelection()) selected() else emptyList()
+        val was = chosen.any { it.path == item.path }
+        val items = if (was) chosen else chosen + item
+        val drag = Drag(Browser.active, items, item, was)
+        val label = Ui.text(this, if (items.size == 1) item.name else Browser.count(items.size), 15f).apply {
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            maxLines = 1
+            maxWidth = dp(320)
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(Ui.CHIP); cornerRadius = dp(10).toFloat() }
+            val free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            measure(free, free)
+            layout(0, 0, measuredWidth, measuredHeight)
+        }
+        val started = view.startDragAndDrop(ClipData.newPlainText("", ""), View.DragShadowBuilder(label), drag, 0)
+        if (!was || !started) Browser.toggle(item)
+    }
+
+    private fun dragged(own: Pane, event: DragEvent): Boolean {
+        val drag = event.localState as? Drag ?: return false
+        val other = own.index != drag.side
+        when (event.action) {
+            DragEvent.ACTION_DRAG_ENTERED -> if (other) own.view.setBackgroundColor(Ui.SELECTED)
+            DragEvent.ACTION_DRAG_LOCATION -> if (!other) {
+                if (drag.x < 0) {
+                    drag.x = event.x
+                    drag.y = event.y
+                } else if (kotlin.math.hypot(event.x - drag.x, event.y - drag.y) > dp(16)) drag.moved = true
+            }
+            DragEvent.ACTION_DRAG_EXITED -> {
+                own.view.background = null
+                if (!other) drag.moved = true
+            }
+            DragEvent.ACTION_DROP -> {
+                own.view.background = null
+                if (other) {
+                    drag.moved = true
+                    askDrop(drag, Browser.pathOf(own.index))
+                }
+            }
+            DragEvent.ACTION_DRAG_ENDED -> {
+                own.view.background = null
+                if (!other && !drag.moved && drag.untick) Browser.toggle(drag.held)
+            }
+        }
+        return true
+    }
+
+    /** Arrastrar se hace sin querer con facilidad: antes de tocar nada se pregunta. */
+    private fun askDrop(drag: Drag, target: String) {
+        if (Disks.isArchive(target)) return show("No se puede dejar aquí", "Dentro de un comprimido no se puede pegar.")
+        if (!isReady(target)) return show("No se puede dejar aquí", "Ese almacenamiento no está conectado.")
+        val inside = drag.items.any { Disks.isArchive(it.path) }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(if (drag.items.size == 1) drag.items[0].name else Browser.count(drag.items.size))
+            .setMessage("Destino: ${Disks.show(target)}")
+            .setPositiveButton(if (inside) "Extraer aquí" else "Copiar aquí") { _, _ -> Browser.send(this, drag.side, drag.items, false, target) }
+            .setNegativeButton("Cancelar", null)
+        if (!inside) dialog.setNeutralButton("Mover aquí") { _, _ -> Browser.send(this, drag.side, drag.items, true, target) }
+        dialog.show()
     }
 
     private fun search() {
@@ -391,7 +570,8 @@ class MainActivity : Screen(bare = true) {
         if (Disks.isCloud(path)) Session.connected else if (Disks.isNet(path)) Session.started && Disks.find(path) != null else if (Disks.isArchive(path)) Disks.find(path) != null else Disks.find(path) != null && Disks.hasAccess(this)
 
     private fun render() {
-        if (isDestroyed) return
+        if (isDestroyed || panes.isEmpty()) return
+        focused = if (dual) Browser.active else 0
         // Mientras se inicia sesión en una nube, la pantalla explica qué hacer.
         val connected = isReady(Browser.path) && !Session.connecting
         val s = Browser.selection.takeIf { inSelection() }
@@ -399,8 +579,18 @@ class MainActivity : Screen(bare = true) {
 
         renderTop(connected, s, items)
         subtitle.visibility = if (subtitle.text.isEmpty()) View.GONE else View.VISIBLE
+        renderPath(s)
         renderTabs(connected)
         renderList(connected, items)
+        if (dual) {
+            for (own in panes) own.mark.setBackgroundColor(if (own.index == focused) Ui.ACCENT else Color.TRANSPARENT)
+            Browser.on(1 - focused) {
+                val ready = isReady(Browser.path) && !Session.connecting
+                renderPath(null)
+                renderTabs(ready)
+                renderList(ready, if (ready) Browser.visible() else emptyList())
+            }
+        }
         stateButton.visibility = if (summary == null) View.GONE else View.VISIBLE
         summary?.let(stateButton::show)
         renderClips()
@@ -410,9 +600,13 @@ class MainActivity : Screen(bare = true) {
         // Las copias se cancelan desde su propio panel.
         cancelButton.visibility = if (Browser.canCancel && Browser.moving.isEmpty()) View.VISIBLE else View.GONE
         if (sidebar != null) fillSidebar()
-        val busy = Session.busy != null || Session.connecting || Browser.busyHere != null || Browser.isLoading || Browser.searching
+        var reading = false
+        for (own in panes) {
+            val still = if (!dual) Browser.isLoading || Browser.searching else Browser.on(own.index) { Browser.isLoading || Browser.searching }
+            if (still) reading = true else own.pages.done()
+        }
+        val busy = Session.busy != null || Session.connecting || Browser.busyHere != null || reading
         progress.visibility = if (busy) View.VISIBLE else View.INVISIBLE
-        if (!Browser.isLoading && !Browser.searching) pages.done()
 
         Session.authUrl?.takeIf { isResumedNow }?.let {
             Session.authUrlOpened()
@@ -452,9 +646,9 @@ class MainActivity : Screen(bare = true) {
     private fun renderTop(connected: Boolean, s: Browser.Selection?, items: List<RemoteItem>) {
         menuButton.setImageResource(if (s != null) R.drawable.ic_close else R.drawable.ic_menu)
         menuButton.contentDescription = if (s != null) "Quitar la selección" else "Barra lateral"
-        upButton.visibility = if (!Paths.isRoot(Browser.path) || Disks.isArchive(Browser.path)) View.VISIBLE else View.INVISIBLE
-        title.visibility = if (s != null) View.VISIBLE else View.GONE
-        crumbs.visibility = if (s != null) View.GONE else View.VISIBLE
+        // Con dos paneles cada uno tiene su ruta, y arriba se dice en cuál se está.
+        title.visibility = if (s != null || dual) View.VISIBLE else View.GONE
+        if (s == null && dual) title.text = Disks.show(Browser.path)
         if (s != null) {
             val chosen = s.items.values
             title.text = if (chosen.size == 1) "1 seleccionado  ▾" else "${chosen.size} seleccionados  ▾"
@@ -462,7 +656,6 @@ class MainActivity : Screen(bare = true) {
             subtitle.text = if (files.isEmpty()) "Toca para elegir por tipo" else size(files.sumOf { it.size })
             return
         }
-        renderCrumbs()
         val folders = items.count { it.isDir }
         subtitle.text = Browser.busyHere ?: when {
             !connected -> ""
@@ -471,6 +664,12 @@ class MainActivity : Screen(bare = true) {
             Browser.isKnown -> plural(folders, "carpeta") + ", " + plural(items.size - folders, "archivo")
             else -> ""
         }
+    }
+
+    private fun renderPath(s: Browser.Selection?) {
+        upButton.visibility = if (!Paths.isRoot(Browser.path) || Disks.isArchive(Browser.path)) View.VISIBLE else View.INVISIBLE
+        crumbs.visibility = if (s != null && !dual) View.GONE else View.VISIBLE
+        if (crumbs.visibility == View.VISIBLE) renderCrumbs()
     }
 
     /** La ruta entera: cada carpeta se toca para ir a ella y la fila se desliza. */
@@ -503,9 +702,10 @@ class MainActivity : Screen(bare = true) {
                 }
             }, LinearLayout.LayoutParams(Ui.WRAP, Ui.MATCH))
         }
-        crumbs.removeAllViews()
-        crumbs.addView(row, ViewGroup.LayoutParams(Ui.WRAP, Ui.MATCH))
-        crumbs.post { crumbs.fullScroll(View.FOCUS_RIGHT) }
+        val strip = crumbs
+        strip.removeAllViews()
+        strip.addView(row, ViewGroup.LayoutParams(Ui.WRAP, Ui.MATCH))
+        strip.post { strip.fullScroll(View.FOCUS_RIGHT) }
     }
 
     /** El icono de comprimido delante del nombre, como en DOCFiles de escritorio. */
@@ -841,6 +1041,12 @@ class MainActivity : Screen(bare = true) {
             if (at >= 0 || Paths.parent(wanted) != Browser.path) Browser.reveal = null
         }
 
+        // Al otro panel nadie le ha pedido que lea su carpeta.
+        if (dual && connected && !Browser.isKnown && !Browser.isLoading && Browser.error == null) {
+            val folder = Browser.path
+            list.post { Browser.reload(folder) }
+        }
+
         val message: Pair<String, Pair<String, () -> Unit>?>? = when {
             Session.connecting ->
                 "Inicia sesión en el navegador y vuelve aquí.\n\nSi te piden la aprobación de un administrador, vuelve y pulsa Cancelar." to
@@ -893,19 +1099,36 @@ class MainActivity : Screen(bare = true) {
             }
         }
         if (filter == null) drawn.remove(filterBar)
+        // Cada panel tiene su filtro.
+        else if (filterText.text.toString() != filter) {
+            filterText.setText(filter)
+            filterText.setSelection(filterText.text.length)
+        }
         renderFacts(filter.takeIf { connected })
         val one = s?.items?.values?.singleOrNull()
         val allPinned = s != null && s.items.values.all(Browser::isPinned)
         val anyFolder = s != null && s.items.values.any { it.isDir }
         val inside = Disks.isArchive(Browser.path)
         val seen = one != null && PreviewActivity.can(one)
-        if (!redraw(bar, listOf(s != null, one != null, allPinned, anyFolder, Browser.found == null, inside, seen))) return
+        // El botón de llevar al otro panel apunta hacia donde está.
+        val target = if (dual) Browser.pathOf(1 - Browser.active) else null
+        val open = target != null && !Disks.isArchive(target) && isReady(target)
+        val turn = if (Browser.active == 0) (if (sideBySide()) 0f else 90f) else (if (sideBySide()) 180f else 270f)
+        if (!redraw(bar, listOf(s != null, one != null, allPinned, anyFolder, Browser.found == null, inside, seen, dual, open, turn))) return
         bar.removeAllViews()
         fun add(icon: Int, label: String, enabled: Boolean = true, action: (View) -> Unit) {
             bar.addView(Ui.button(this, icon, label, action).apply {
                 isEnabled = enabled
                 alpha = if (enabled) 1f else 0.35f
             }, LinearLayout.LayoutParams(0, dp(52), 1f))
+        }
+        fun across(move: Boolean) {
+            if (!dual) return
+            val label = if (inside) "Extraer al otro panel" else if (move) "Mover al otro panel" else "Copiar al otro panel"
+            add(if (move || inside) R.drawable.ic_send_move else R.drawable.ic_send_copy, label, open) {
+                Browser.send(this, Browser.active, selected(), move, Browser.pathOf(1 - Browser.active))
+            }
+            bar.getChildAt(bar.childCount - 1).rotation = turn
         }
         if (s == null) {
             if (inside) add(R.drawable.ic_unzip, "Extraer todo") { Browser.takeOutAll(this) }
@@ -918,6 +1141,7 @@ class MainActivity : Screen(bare = true) {
             add(R.drawable.ic_unzip, "Extraer") { Browser.takeOut(this) }
             add(R.drawable.ic_copy, "Copiar") { clipSelection(false, false) }
             bar.getChildAt(bar.childCount - 1).setOnLongClickListener { clipSelection(false, true); true }
+            across(false)
             add(R.drawable.ic_eye, "Vista previa", seen) { preview(selected().first()) }
             add(R.drawable.ic_share, "Compartir", !anyFolder) { share() }
             add(R.drawable.ic_more, "Más opciones") { itemMenu(it) }
@@ -927,6 +1151,8 @@ class MainActivity : Screen(bare = true) {
                 add(if (move) R.drawable.ic_cut else R.drawable.ic_copy, if (move) "Cortar" else "Copiar") { clipSelection(move, false) }
                 bar.getChildAt(bar.childCount - 1).setOnLongClickListener { clipSelection(move, true); true }
             }
+            across(false)
+            across(true)
             add(R.drawable.ic_rename, "Cambiar el nombre") {
                 val items = selected()
                 if (items.size == 1) askRename(items[0]) else renameMany(items)
@@ -1042,7 +1268,8 @@ class MainActivity : Screen(bare = true) {
     /** Una fila de la lista: el título de un grupo, o los elementos que caben a lo ancho. */
     private class Line(val title: String?, val items: List<RemoteItem>, val dark: Boolean, val last: Boolean)
 
-    private inner class Rows : BaseAdapter() {
+    private inner class Rows(private val own: Pane) : BaseAdapter() {
+        private var searched = false
         private var lines = emptyList<Line>()
         private var selected = emptySet<String>()
         private var mode = Prefs.View.DETAILS
@@ -1051,12 +1278,13 @@ class MainActivity : Screen(bare = true) {
 
         fun show(next: List<RemoteItem>) {
             val marked = Browser.selection?.items?.keys?.toSet().orEmpty()
-            val width = list.width
+            val width = own.list.width
             // Repintar sin necesidad cortaría una pulsación larga.
             val now = listOf(next, marked, marks, Prefs.version, Browser.found != null, width, LocalDate.now(), Browser.path)
             if (now == shown) return
             shown = now
             selected = marked
+            searched = Browser.found != null
             // Los resultados de una búsqueda necesitan sitio para decir en qué carpeta están.
             mode = if (Browser.found != null) Prefs.View.DETAILS else Prefs.viewOf(Browser.path)
             columns = if (mode.cell == 0) 1 else maxOf(2, width / dp(mode.cell))
@@ -1150,9 +1378,9 @@ class MainActivity : Screen(bare = true) {
             val mark = marks[item.path]
             return when {
                 mark != null -> Ui.marked(this@MainActivity, mark.look, mark.text, 15)
-                Browser.found != null -> Disks.show(Paths.parent(item.path))
+                searched -> Disks.show(Paths.parent(item.path))
                 item.link.isNotEmpty() -> "Documento de Google"
-                Browser.isPinned(item) -> "Fijado"
+                item.name in Prefs.pins[Paths.parent(item.path)].orEmpty() -> "Fijado"
                 else -> ""
             }
         }
@@ -1179,8 +1407,8 @@ class MainActivity : Screen(bare = true) {
         val tick = Runnable { tellDates() }
 
         fun tellDates() {
-            list.removeCallbacks(tick)
-            if (isResumedNow) for (i in 0 until list.childCount) (list.getChildAt(i).tag as? Row)?.let(::tellDate)
+            own.list.removeCallbacks(tick)
+            if (isResumedNow) for (i in 0 until own.list.childCount) (own.list.getChildAt(i).tag as? Row)?.let(::tellDate)
         }
 
         private fun tellDate(row: Row) {
@@ -1188,7 +1416,7 @@ class MainActivity : Screen(bare = true) {
             val fresh = Days.fresh(item.time)
             row.date.write(fresh ?: moment(item, dates))
             row.date.setTextColor(if (fresh != null) Ui.TEXT else Ui.DIM)
-            if (fresh != null) list.postDelayed(tick, Days.next(item.time!!))
+            if (fresh != null) own.list.postDelayed(tick, Days.next(item.time!!))
         }
 
         private fun fillCell(view: View, item: RemoteItem) {
@@ -1228,7 +1456,7 @@ class MainActivity : Screen(bare = true) {
             val context = this@MainActivity
             cell.name = Ui.text(context, "", 14f).apply { typeface = mono }
             val open = View.OnClickListener { if (inSelection() && cell.mark != null) Browser.toggle(cell.item) else activate(cell.item) }
-            val choose = View.OnLongClickListener { Browser.toggle(cell.item); true }
+            val choose = View.OnLongClickListener { hold(it, cell.item); true }
             if (mode == Prefs.View.LIST) {
                 cell.kind = KindView(context, 0.72f).apply {
                     background = Ui.ripple(0)
@@ -1318,7 +1546,7 @@ class MainActivity : Screen(bare = true) {
                 addView(names, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
                 addView(facts, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { marginStart = dp(10) })
                 setOnClickListener { activate(row.item) }
-                setOnLongClickListener { Browser.toggle(row.item); true }
+                setOnLongClickListener { hold(it, row.item); true }
             }
             val content = LinearLayout(context).apply {
                 addView(row.kind, LinearLayout.LayoutParams(dp(58), Ui.MATCH))
@@ -1433,7 +1661,7 @@ class MainActivity : Screen(bare = true) {
     }
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
-        if (code == 2) return Browser.reload()
+        if (code == 2) return Browser.reloadShown()
         val next = waitingOpen ?: return
         waitingOpen = null
         // El resultado llega antes que onResume, y para abrir otra app hay que estar en pantalla.
@@ -1468,6 +1696,10 @@ class MainActivity : Screen(bare = true) {
                 Prefs.setStart(path)
                 Browser.snack = Browser.Snack("La app se abrirá en «${Disks.label(path)}»", null)
                 render()
+            },
+            if (!wide()) null else (if (dual) "Un solo panel" else "Dos paneles") to {
+                Prefs.setTwoPanes(!dual)
+                recreate()
             },
             "Ajustes" to { startActivity(Intent(this, SettingsActivity::class.java)) },
         )
@@ -2143,7 +2375,7 @@ class MainActivity : Screen(bare = true) {
     private fun fillSidebar() {
         val panel = sidebar?.tag as? ScrollView ?: return
         if (dragging) return
-        val key = listOf(Prefs.version, Browser.tabs.map { it.path }, Browser.current, sidebarHistory, summary, Session.connected, Browser.path, Disks.local.map { it.id }, Disks.hasAccess(this), Servers.list)
+        val key = listOf(Prefs.version, Browser.tabs.map { it.path }, Browser.current, sidebarHistory, summary, Session.connected, Browser.path, Browser.active, Disks.local.map { it.id }, Disks.hasAccess(this), Servers.list)
         if (!redraw(sidebar!!, key)) return
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

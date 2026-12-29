@@ -65,10 +65,33 @@ object Browser {
         Thread({ Rclone.useGroup(Rclone.COPIES); task.run() }, "copias")
     }
 
-    val tabs = mutableListOf(Tab("onedrive:"))
+    /** Lo propio de cada panel: sus pestañas, su selección y su filtro. En el móvil solo se usa uno. */
+    private class Side {
+        val tabs = mutableListOf(Tab("onedrive:"))
+        var current = 0
+        var selection: Selection? = null
+        var filter: String? = null
+        var found: List<RemoteItem>? = null
+        var searching = false
+        @Volatile var searchId = 0
+        var reveal: String? = null
+    }
+
+    private val sides = arrayOf(Side(), Side())
+    private val here get() = sides[active]
     private var started = false
-    var current = 0
+
+    /** El panel en el que se está trabajando. */
+    var active = 0
         private set
+
+    /** Hay dos paneles a la vista. Lo dice la pantalla. */
+    var dual = false
+
+    val tabs get() = here.tabs
+    var current
+        get() = here.current
+        private set(value) { here.current = value }
     val tab get() = tabs[current]
     val path get() = tab.path
 
@@ -80,15 +103,16 @@ object Browser {
     private val leaving = HashSet<String>()
     private var deletion: Runnable? = null
 
-    var selection: Selection? = null
-        private set
-    var filter: String? = null
-        private set
-    var found: List<RemoteItem>? = null
-        private set
-    var searching = false
-        private set
-    @Volatile private var searchId = 0
+    var selection
+        get() = here.selection
+        private set(value) { here.selection = value }
+    val filter get() = here.filter
+    var found
+        get() = here.found
+        private set(value) { here.found = value }
+    var searching
+        get() = here.searching
+        private set(value) { here.searching = value }
 
     private class Job(var text: String, val watch: Watch?, val copies: Boolean, val zips: Boolean)
 
@@ -177,10 +201,48 @@ object Browser {
     var saved: Saved? = null
 
     /** Lo que hay que enseñar en la lista en cuanto se lea. */
-    var reveal: String? = null
+    var reveal
+        get() = here.reveal
+        set(value) { here.reveal = value }
 
     var onChange: (() -> Unit)? = null
-    private fun changed() { onChange?.invoke() }
+    private var quiet = 0
+    private fun changed() { if (quiet == 0) onChange?.invoke() }
+
+    // ---------- paneles ----------
+
+    /** Hace algo en un panel sin pasar a él ni repintar: quien llama repinta después si ha cambiado algo. */
+    fun <T> on(side: Int, block: () -> T): T {
+        val before = active
+        active = side
+        quiet++
+        try {
+            return block()
+        } finally {
+            quiet--
+            active = before
+        }
+    }
+
+    fun activate(side: Int) {
+        if (side == active) return
+        active = side
+        changed()
+    }
+
+    fun pathOf(side: Int) = sides[side].let { it.tabs[it.current].path }
+
+    /** Las carpetas que se están viendo. */
+    private fun shown() = if (dual) listOf(pathOf(0), pathOf(1)) else listOf(path)
+
+    fun reloadShown(force: Boolean = true) = shown().distinct().forEach { reload(it, force) }
+
+    /** Lo seleccionado en un panel, copiado o movido a la carpeta del otro. */
+    fun send(context: Context, from: Int, items: List<RemoteItem>, move: Boolean, to: String) {
+        sides[from].selection = null
+        paste(context, to, items.map { Clip(it, move, unzip = Disks.isArchive(it.path)) })
+        changed()
+    }
 
     /** Solo ha avanzado la copia: no hace falta volver a pintar la pantalla. */
     var onProgress: (() -> Unit)? = null
@@ -194,22 +256,28 @@ object Browser {
             Prefs.underway = ""
         }
         started = true
-        tabs.clear()
-        Prefs.tabs.distinct().forEach { tabs += Tab(it) }
-        current = tabs.indexOfFirst { it.path == Prefs.startFolder }
-        if (current < 0) {
-            tabs[0] = Tab(Prefs.startFolder)
-            current = 0
+        sides.zip(listOf(Prefs.tabs, Prefs.tabs2)).forEach { (side, paths) ->
+            side.tabs.clear()
+            paths.distinct().forEach { side.tabs += Tab(it) }
+            side.current = side.tabs.indexOfFirst { it.path == Prefs.startFolder }
+            if (side.current < 0) {
+                side.tabs[0] = Tab(Prefs.startFolder)
+                side.current = 0
+            }
         }
+        active = 0
         keepTabs()
-        reload()
+        reloadShown()
     }
 
     fun forgetLists() {
         lists.keys.filter(Disks::isCloud).forEach(lists::remove)
         errors.clear()
-        selection = null
-        closeFilter()
+        for (side in sides.indices) on(side) {
+            selection = null
+            closeFilter()
+        }
+        changed()
     }
 
     // ---------- carpetas ----------
@@ -229,10 +297,32 @@ object Browser {
             val result = runCatching { Disks.list(folder) }
             main.post {
                 loading.remove(folder)
-                result.onSuccess { lists[folder] = System.currentTimeMillis() to it }
+                result.onSuccess {
+                    lists[folder] = System.currentTimeMillis() to it
+                    prune(folder, it)
+                }
                     .onFailure { errors[folder] = Session.explain(it) }
                 changed()
             }
+        }
+    }
+
+    /** Lo que ya no está en la carpeta deja de estar seleccionado, lo haya quitado quien lo haya quitado. */
+    private fun prune(folder: String, items: List<RemoteItem>) {
+        val now = items.associateBy { it.path }
+        for (side in sides) {
+            val chosen = side.selection?.takeIf { it.origin == folder && side.found == null } ?: continue
+            chosen.items.keys.toList().forEach { key -> now[key]?.let { chosen.items[key] = it } ?: chosen.items.remove(key) }
+            if (chosen.items.isEmpty()) side.selection = null
+        }
+    }
+
+    /** Lo que se borra o cambia de sitio se quita de la selección de los dos paneles. */
+    private fun unmark(path: String) {
+        for (side in sides) {
+            val chosen = side.selection ?: continue
+            chosen.items.keys.removeAll { Paths.inside(it, path) }
+            if (chosen.items.isEmpty()) side.selection = null
         }
     }
 
@@ -311,30 +401,33 @@ object Browser {
         addTab(path)
     }
 
-    private fun keepTabs() = Prefs.setTabs(tabs.map { Disks.outside(it.path) })
+    private fun keepTabs() {
+        val (first, second) = sides.map { side -> side.tabs.map { Disks.outside(it.path) } }
+        Prefs.setTabs(first, second)
+    }
 
     // ---------- filtro y búsqueda ----------
 
     fun openFilter() {
-        filter = ""
+        here.filter = ""
         changed()
     }
 
     fun setFilter(text: String) {
         if (filter == null || filter == text) return
-        filter = text
+        here.filter = text
         stopSearch()
         changed()
     }
 
     fun closeFilter() {
-        filter = null
+        here.filter = null
         stopSearch()
         changed()
     }
 
     private fun stopSearch() {
-        searchId++
+        here.searchId++
         searching = false
         found = null
     }
@@ -347,7 +440,9 @@ object Browser {
             return changed()
         }
         stopSearch()
-        val id = searchId
+        // Los resultados son del panel desde el que se busca, aunque entretanto se pase al otro.
+        val panel = here
+        val id = panel.searchId
         val origin = path
         val hidden = Prefs.showHidden
         val results = ArrayList<RemoteItem>()
@@ -359,7 +454,7 @@ object Browser {
 
         fun visit(folder: String) {
             listers.execute {
-                if (id != searchId) return@execute
+                if (id != panel.searchId) return@execute
                 val result = runCatching { Disks.list(folder) }
                 val items = result.getOrDefault(emptyList()).filter { hidden || !it.name.startsWith(".") }
                 val folders = items.filter { it.isDir }
@@ -367,20 +462,20 @@ object Browser {
                 folders.forEach { visit(it.path) }
                 val last = pending.decrementAndGet() == 0
                 main.post {
-                    if (id != searchId) return@post
+                    if (id != panel.searchId) return@post
                     if (result.isFailure) failed++
                     val hits = items.filter { query.matches(it, Paths.parent(it.path).removePrefix(origin)) }
                     if (hits.isNotEmpty()) {
                         results += hits
-                        found = Days.order(results, Prefs.sortOf(path), Prefs.isAscending(path), false, Prefs.foldersFirst)
+                        panel.found = Days.order(results, Prefs.sortOf(origin), Prefs.isAscending(origin), false, Prefs.foldersFirst)
                     }
                     if (last || results.size >= MAX_RESULTS) {
-                        searchId++
-                        searching = false
+                        panel.searchId++
+                        panel.searching = false
                         if (results.size >= MAX_RESULTS) snack = Snack("Se muestran los primeros $MAX_RESULTS resultados", null)
                         if (failed > 0) snack = Snack("No se han podido leer $failed carpetas: puede faltar algo", null)
                     }
-                    if (hits.isNotEmpty() || !searching) changed()
+                    if (hits.isNotEmpty() || !panel.searching) changed()
                 }
             }
         }
@@ -715,7 +810,7 @@ object Browser {
                     finished[side(row.kind)] += maxOf(row.total, 0)
                     moving.remove(row)
                     noteMoving()
-                    if (Paths.parent(item.path) == path || to == path) reload()
+                    shown().filter { it == to || it == Paths.parent(item.path) }.forEach { reload(it) }
                     changed()
                 }
             }
@@ -1028,6 +1123,7 @@ object Browser {
         Disks.archives.values.firstOrNull { it.origin == item }?.let { return go("${it.id}:") }
         val app = context.applicationContext
         selection = null
+        val from = active
         watched("Abriendo «${item.name}»", context, { watch ->
             val id = Disks.ARCHIVE + UUID.randomUUID().toString().take(8)
             val work = File(app.cacheDir, "temporal-$id")
@@ -1057,14 +1153,16 @@ object Browser {
             } else {
                 forgetArchives(app)
                 Disks.archives[made.id] = made
-                go("${made.id}:")
+                // Se abre en el panel donde se tocó, aunque ya se esté en el otro.
+                on(from) { go("${made.id}:") }
+                changed()
             }
         }
     }
 
     /** Suelta los comprimidos a los que ya no lleva nada, con lo que se hubiera sacado de ellos. */
     private fun forgetArchives(context: Context) {
-        val used = tabs.flatMap { it.back + it.path } + clips.map { it.item.path } + moving.mapNotNull { it.clip?.item?.path }
+        val used = sides.flatMap { it.tabs }.flatMap { it.back + it.path } + clips.map { it.item.path } + moving.mapNotNull { it.clip?.item?.path }
         val kept = HashSet<String>()
         fun keep(path: String) {
             val archive = Disks.archives[Paths.place(path)] ?: return
@@ -1150,7 +1248,7 @@ object Browser {
                 main.post {
                     finished[side(row.kind)] += maxOf(row.total, 0)
                     moving.remove(row)
-                    if (row.to == path) reload()
+                    if (row.to in shown()) reload(row.to)
                     changed()
                 }
             }
@@ -1292,6 +1390,7 @@ object Browser {
         val app = context.applicationContext
         finishDeletion(app)
         selection = null
+        items.forEach { unmark(it.path) }
         // En SMB y FTP no hay papelera: la pantalla ya ha preguntado.
         if (items.any { !Disks.hasTrash(it.path) }) return deleteNow(app, items)
         leaving += items.map { it.path }
@@ -1408,6 +1507,7 @@ object Browser {
     }
 
     private fun followed(from: String, to: String) {
+        unmark(from)
         for (i in clips.indices) {
             val c = clips[i]
             if (Paths.inside(c.item.path, from)) {
@@ -1416,7 +1516,7 @@ object Browser {
             }
         }
         Prefs.moved(from, to)
-        for (t in tabs) {
+        for (t in sides.flatMap { it.tabs }) {
             t.path = Paths.moved(t.path, from, to)
             for (i in t.back.indices) t.back[i] = Paths.moved(t.back[i], from, to)
         }
@@ -1429,23 +1529,27 @@ object Browser {
         Prefs.removed("$id:")
         if (Paths.place(Prefs.startFolder) == id) Prefs.setStart("${Disks.CLOUD}:")
         lists.keys.filter { Paths.place(it) == id }.forEach(lists::remove)
-        if (selection?.origin?.let(Paths::place) == id) selection = null
+        for (side in sides) if (side.selection?.origin?.let(Paths::place) == id) side.selection = null
         clips.removeAll { Paths.place(it.item.path) == id }
-        for (t in tabs) {
+        for (t in sides.flatMap { it.tabs }) {
             t.back.removeAll { Paths.place(it) == id }
             if (Paths.place(t.path) == id) t.path = Prefs.startFolder
         }
         keepTabs()
-        reload()
+        reloadShown()
         changed()
     }
 
     private fun refresh(folders: List<String>) {
+        val visible = shown()
         for (folder in folders.toSet()) {
-            if (folder == path) reload(folder) else lists.remove(folder)
+            if (folder in visible) reload(folder) else lists.remove(folder)
         }
         // Un resultado de búsqueda puede haberse quedado sin su archivo.
-        if (found != null) search()
+        for (side in sides.indices) if (sides[side].found != null) {
+            on(side) { search() }
+            changed()
+        }
     }
 
     private fun report(problems: List<String>) {

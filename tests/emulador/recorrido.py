@@ -2427,6 +2427,117 @@ def _():
     subprocess.run("sudo pkill -CONT smbd", shell=True)
 
 
+def box(a):
+    return tuple(map(int, re.findall(r"\d+", a["bounds"])))
+
+
+def centre(label, **k):
+    a = find(label, **k)
+    if a is None:
+        raise RuntimeError(f"no aparece «{label}»")
+    x1, y1, x2, y2 = box(a)
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+
+def drag(label, to):
+    """Mantiene pulsado un archivo y lo suelta en otro punto."""
+    x, y = centre(label)
+    sh(f"input draganddrop {x} {y} {to[0]} {to[1]} 2000")
+    time.sleep(1.5)
+
+
+@step("dos-paneles")
+def _():
+    sh(f"rm -rf {BASE}/paneles; mkdir -p {BASE}/paneles/origen {BASE}/paneles/llegada")
+    for name in ["uno", "dos", "tres", "cuatro"]:
+        sh(f"echo '{name}' > {BASE}/paneles/origen/{name}.txt")
+    there = lambda p: exists(f"paneles/{p}")
+    try:
+        # Una tableta en vertical: 800 x 1280 dp.
+        sh("wm size 1600x2560; wm density 320")
+        time.sleep(3)
+        home()
+
+        def open_in(folder):
+            tap("Barra lateral")
+            for label in ["Tableta", "Download", "DOCFiles-pruebas", "paneles", folder]:
+                tap(label, last=True)
+
+        sh("input tap 800 700")
+        time.sleep(1)
+        open_in("origen")
+        sh("input tap 800 1900")
+        time.sleep(1)
+        open_in("llegada")
+        ups = [box(a) for a in nodes() if a["content-desc"] == "Subir una carpeta"]
+        ok("en vertical hay dos paneles, uno encima del otro", len(ups) == 2 and ups[1][1] > ups[0][1] + 500, str(ups))
+        ok("cada uno en su carpeta", find("uno.txt") and find("Carpeta vacía"))
+        shot("paneles-vertical")
+
+        tap("uno.txt", long=True)
+        ok("mantener pulsado sin mover elige", find("Copiar al otro panel"))
+        shot("paneles-seleccion")
+        tap("Copiar al otro panel")
+        ok("copia al otro panel", until(lambda: there("llegada/uno.txt")) and there("origen/uno.txt"))
+
+        tap("dos.txt", long=True)
+        tap("Mover al otro panel")
+        ok("mueve al otro panel", until(lambda: there("llegada/dos.txt") and not there("origen/dos.txt")))
+
+        tap("tres.txt", long=True)
+        tap("tres.txt", long=True)
+        ok("otra pulsación larga lo suelta", find("Copiar al otro panel", wait=2) is None)
+
+        drag("tres.txt", (800, 2000))
+        ok("al soltar en el otro pregunta", find("Copiar aquí") and find("Mover aquí"))
+        shot("paneles-soltar")
+        ok("todavía no ha hecho nada", not there("llegada/tres.txt"))
+        tap("Copiar aquí")
+        ok("arrastrar y copiar", until(lambda: there("llegada/tres.txt")) and there("origen/tres.txt"))
+        time.sleep(2)
+
+        drag("cuatro.txt", (800, 2000))
+        tap("Mover aquí")
+        ok("arrastrar y mover", until(lambda: there("llegada/cuatro.txt") and not there("origen/cuatro.txt")))
+        time.sleep(2)
+
+        # Cada panel con su filtro.
+        sh("input tap 800 400")
+        time.sleep(1)
+        tap("Filtrar y buscar")
+        write("uno")
+        close_keyboard()
+        sh("input tap 800 1800")
+        time.sleep(1)
+        ok("el otro panel no tiene filtro", find("Cerrar el filtro", wait=2) is None and find("dos.txt"))
+        sh("input tap 800 400")
+        time.sleep(1)
+        close_keyboard()
+        ok("al volver sigue puesto", find("Cerrar el filtro") and find("uno", wait=3))
+        shot("paneles-filtro")
+        tap("Cerrar el filtro")
+
+        sh("wm size 2560x1600")
+        time.sleep(4)
+        ups = [box(a) for a in nodes() if a["content-desc"] == "Subir una carpeta"]
+        ok("en horizontal, uno al lado del otro", len(ups) == 2 and ups[1][0] > ups[0][0] + 500, str(ups))
+        shot("paneles-horizontal")
+
+        tap("Más opciones", last=True)
+        tap("Un solo panel")
+        time.sleep(2)
+        ups = [a for a in nodes() if a["content-desc"] == "Subir una carpeta"]
+        ok("se puede dejar en un panel", len(ups) == 1, str(len(ups)))
+        shot("paneles-uno-solo")
+        tap("Más opciones", last=True)
+        tap("Dos paneles")
+        time.sleep(2)
+        ok("y volver a dos", len([a for a in nodes() if a["content-desc"] == "Subir una carpeta"]) == 2)
+    finally:
+        sh("wm size reset; wm density reset")
+        time.sleep(3)
+
+
 left = sh(f"find {BASE} -name '.docfiles-parte*'")
 ok("no deja restos", not left, left)
 log = adb("logcat", "-d", "-b", "main,crash,system")

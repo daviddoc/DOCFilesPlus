@@ -26,6 +26,13 @@ Se abre con el botón de arriba a la izquierda. De arriba abajo tiene las pesta�
 - **Cambiar:** desliza la lista a los lados o toca la pestaña.
 - **Dónde se ven:** en Ajustes → Pestañas. Pueden ir abajo, arriba o solo en la barra lateral.
 
+## Dos paneles en la tableta
+En una pantalla grande hay dos paneles, cada uno con su ruta, sus pestañas y su vista: uno encima del otro en vertical y uno al lado del otro en horizontal. La raya de color marca en cuál estás; tocar el otro pasa a él. La barra de abajo, la barra lateral y el botón Atrás actúan sobre el panel marcado.
+
+- **Llevar al otro:** selecciona y toca **Copiar al otro panel** o **Mover al otro panel**. El icono apunta hacia donde van.
+- **Arrastrar:** mantén pulsado un archivo, o uno de los seleccionados, y arrástralo al otro panel. Al soltar pregunta si copiar o mover. Van a la carpeta que ese panel tiene abierta.
+- **Si no caben bien:** **⋮** → «Un solo panel». Se vuelve con **⋮** → «Dos paneles».
+
 ## Favoritos e historial
 - **Añadir:** dentro de la carpeta, **⋮** → «Añadir a favoritos».
 - **Quitar o abrir en otra pestaña:** mantenlo pulsado en la barra lateral.
