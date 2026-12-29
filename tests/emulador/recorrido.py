@@ -2460,9 +2460,13 @@ def _():
 
         def open_in(folder):
             tap("Barra lateral")
-            shot(f"paneles-barra-{folder}")
-            print("barra:", [(x["text"], x["bounds"]) for x in nodes() if x["text"]], flush=True)
-            for label in ["Tableta", "Download", "DOCFiles-pruebas", "paneles", folder]:
+            # La Tableta de «Conexiones»: en el historial de la barra y en la ruta de detrás salen otras.
+            below = box(find("Conexiones"))[3]
+            device = next(box(x) for x in nodes() if x["text"] == "Tableta" and box(x)[0] < 640 and box(x)[1] > below)
+            sh(f"input tap {(device[0] + device[2]) // 2} {(device[1] + device[3]) // 2}")
+            for label in ["Download", "DOCFiles-pruebas", "paneles", folder]:
+                # Mientras no se lee la carpeta, ese nombre solo está en la ruta del otro panel.
+                time.sleep(2)
                 tap(label, last=True)
 
         def touch(pane):
