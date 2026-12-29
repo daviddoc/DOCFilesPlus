@@ -4,6 +4,8 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ## [Sin publicar]
 
+## [1.8.0] - 2026-12-29
+
 ### Nuevas funcionalidades
 
 - **Extraer sin crear una carpeta.** Si un comprimido trae archivos sueltos, lo dice y eliges: sueltos en la misma carpeta o en una con su nombre. Si alguno ya existe, puedes sobrescribirlo ahí mismo.
