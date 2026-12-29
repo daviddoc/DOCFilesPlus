@@ -2460,6 +2460,8 @@ def _():
 
         def open_in(folder):
             tap("Barra lateral")
+            shot(f"paneles-barra-{folder}")
+            print("barra:", [(x["text"], x["bounds"]) for x in nodes() if x["text"]], flush=True)
             for label in ["Tableta", "Download", "DOCFiles-pruebas", "paneles", folder]:
                 tap(label, last=True)
 
