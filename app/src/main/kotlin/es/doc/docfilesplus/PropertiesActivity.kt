@@ -86,7 +86,7 @@ class PropertiesActivity : Screen() {
             fact("Nombre", one.name)
             fact("Dónde está", Disks.show(Paths.parent(one.path)))
             fact("Tipo", if (one.isDir) "Carpeta" else Paths.extension(one.name).let { if (it.isEmpty()) "Archivo sin extensión" else "Archivo ${it.uppercase()}" })
-            one.time?.let { fact("Modificado", DateFormat.getDateTimeInstance(DateFormat.LONG, DateFormat.MEDIUM).format(Date(it))) }
+            one.time?.let { fact("Modificado", DateFormat.getDateTimeInstance(DateFormat.LONG, DateFormat.MEDIUM, java.util.Locale("es", "ES")).format(Date(it))) }
         }
         if (one != null && !one.isDir) {
             fact("Tamaño", if (one.size < 0) "No se sabe" else "${size(one.size)} (${"%,d".format(one.size)} bytes)")
