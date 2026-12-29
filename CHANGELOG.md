@@ -4,6 +4,8 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ## [Sin publicar]
 
+## [1.9.0] - 2026-12-29
+
 ### Mejoras
 
 - **Los iconos de la app son los de Breeze**, con el grosor de los anteriores.
