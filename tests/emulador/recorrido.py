@@ -2463,10 +2463,17 @@ def _():
             for label in ["Tableta", "Download", "DOCFiles-pruebas", "paneles", folder]:
                 tap(label, last=True)
 
-        sh("input tap 800 700")
+        def touch(pane):
+            """Toca un hueco de la ruta de un panel, para pasar a él sin abrir nada."""
+            ups = [box(a) for a in nodes() if a["content-desc"] == "Subir una carpeta"]
+            sh(f"input tap 1200 {(ups[pane][1] + ups[pane][3]) // 2}")
+            time.sleep(1)
+
+        # En el borde: en el centro está el botón de conectar OneDrive.
+        sh("input tap 30 500")
         time.sleep(1)
         open_in("origen")
-        sh("input tap 800 1900")
+        sh("input tap 30 1900")
         time.sleep(1)
         open_in("llegada")
         ups = [box(a) for a in nodes() if a["content-desc"] == "Subir una carpeta"]
@@ -2502,16 +2509,13 @@ def _():
         time.sleep(2)
 
         # Cada panel con su filtro.
-        sh("input tap 800 400")
-        time.sleep(1)
+        touch(0)
         tap("Filtrar y buscar")
         write("uno")
         close_keyboard()
-        sh("input tap 800 1800")
-        time.sleep(1)
+        touch(1)
         ok("el otro panel no tiene filtro", find("Cerrar el filtro", wait=2) is None and find("dos.txt"))
-        sh("input tap 800 400")
-        time.sleep(1)
+        touch(0)
         close_keyboard()
         ok("al volver sigue puesto", find("Cerrar el filtro") and find("uno", wait=3))
         shot("paneles-filtro")
