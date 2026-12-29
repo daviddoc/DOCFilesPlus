@@ -1150,7 +1150,7 @@ def _():
         time.sleep(1)
         ok("y el archivo, la suya entera", find("«tres/dos/dos.xlsx» ya existe en grande") or find("«tres/dos/uno.xlsx» ya existe en grande", wait=1))
         shot("grande-archivo")
-        tap("Aplicar a los 2")
+        tap("Aplicar a los 2 que quedan")
         tap("Sobrescribir")
         ok("sobrescribe dentro", until(lambda: sh(f"cat {R}/tres/dos/uno.xlsx {R}/tres/dos/dos.xlsx") == "nuevonuevo"))
     finally:

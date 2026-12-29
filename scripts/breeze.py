@@ -61,6 +61,7 @@ CARPETAS = {"download": "folder-download", "documents": "folder-documents", "pic
 
 # Los botones y menús de la app: icono de Breeze de 16 px, de un solo color.
 ACCIONES = {
+    "archive": "mimetypes/16/application-zip",
     "all": "actions/16/edit-select-all", "apps": "actions/16/view-grid", "check": "actions/16/checkmark", "close": "actions/16/window-close",
     "copy": "actions/16/edit-copy", "cut": "actions/16/edit-cut", "delete": "places/16/user-trash", "device": "devices/16/smartphone",
     "download": "actions/16/download", "enter": "actions/16/document-open-folder", "eye": "actions/16/view-visible", "filter": "actions/16/view-filter",

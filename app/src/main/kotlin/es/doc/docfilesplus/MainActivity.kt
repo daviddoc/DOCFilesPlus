@@ -485,7 +485,7 @@ class MainActivity : Screen(bare = true) {
             val here = i == steps.lastIndex
             if (i > 0) row.addView(Ui.text(this, "›", 16f, Ui.DIM))
             row.addView(Ui.text(this, Disks.label(step), 16f, if (Disks.isArchive(step)) Ui.WARN else if (here) Ui.TEXT else Ui.DIM).apply {
-                if (Disks.isArchive(step) && Paths.isRoot(step)) markArchive(this, step)
+                if (Disks.isArchive(step) && Paths.isRoot(step)) markArchive(this)
                 gravity = Gravity.CENTER_VERTICAL
                 maxLines = 1
                 setPadding(dp(if (i == 0) 2 else 7), 0, dp(7), 0)
@@ -507,12 +507,11 @@ class MainActivity : Screen(bare = true) {
         crumbs.post { crumbs.fullScroll(View.FOCUS_RIGHT) }
     }
 
-    /** El dibujo de Breeze del comprimido donde está [path], como en DOCFiles de escritorio. */
-    private fun archiveIcon(path: String, size: Int) = getDrawable(Breeze.file(Look.breeze(Disks.label("${Paths.place(path)}:"))))!!.apply { setBounds(0, 0, dp(size), dp(size)) }
-
-    private fun markArchive(view: TextView, path: String) {
-        view.setCompoundDrawablesRelative(archiveIcon(path, 20), null, null, null)
-        view.compoundDrawablePadding = dp(5)
+    /** El icono de comprimido delante del nombre, como en DOCFiles de escritorio. */
+    private fun markArchive(view: TextView) {
+        val icon = getDrawable(R.drawable.ic_archive)!!.mutate().apply { setTint(Ui.WARN); setBounds(0, 0, dp(20), dp(20)) }
+        view.setCompoundDrawablesRelative(icon, null, null, null)
+        view.compoundDrawablePadding = dp(6)
     }
 
     private fun copyPath(paths: List<String>) {
@@ -796,19 +795,19 @@ class MainActivity : Screen(bare = true) {
             val cell = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = Ui.ripple(0)
+                minimumWidth = dp(96)
                 val mark = View(context).apply { setBackgroundColor(if (on) Ui.ACCENT else Color.TRANSPARENT) }
                 val name = Ui.text(context, Disks.label(tab.path), 15f, if (Disks.isArchive(tab.path)) Ui.WARN else if (on) Ui.TEXT else Ui.DIM).apply {
-                    if (Disks.isArchive(tab.path)) markArchive(this, tab.path)
+                    if (Disks.isArchive(tab.path)) markArchive(this)
                     gravity = Gravity.CENTER
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                     maxWidth = dp(190)
-                    minWidth = dp(96)
                     setPadding(dp(14), 0, dp(14), 0)
                 }
                 val markSize = LinearLayout.LayoutParams(Ui.MATCH, dp(3))
                 if (host === bottomTabs) addView(mark, markSize)
-                addView(name, LinearLayout.LayoutParams(Ui.MATCH, dp(43)))
+                addView(name, LinearLayout.LayoutParams(Ui.WRAP, dp(43)).apply { gravity = Gravity.CENTER_HORIZONTAL })
                 if (host === topTabs) addView(mark, markSize)
                 setOnClickListener { Browser.show(i) }
                 setOnLongClickListener { tabMenu(it, i); true }
@@ -1830,6 +1829,7 @@ class MainActivity : Screen(bare = true) {
             column.addView(all, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = dp(6) })
             for (pair in ask.answers.chunked(2)) {
                 column.addView(LinearLayout(this).apply {
+                    isBaselineAligned = false
                     for ((label, run) in pair) {
                         addView(Ui.chip(context, label, 0) {
                             // Un doble toque no contesta también a la siguiente.
@@ -1840,10 +1840,10 @@ class MainActivity : Screen(bare = true) {
                         }.apply {
                             gravity = Gravity.CENTER
                             setPadding(dp(6), dp(2), dp(6), dp(2))
-                            // Con la letra grande del móvil el texto pasa a dos líneas y, si aun así no cabe, encoge.
+                            // Con la letra grande del móvil el texto pasa a dos líneas y el botón crece; si aun así no cabe, encoge.
                             maxLines = 2
                             setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                        }, LinearLayout.LayoutParams(0, dp(54), 1f).apply { setMargins(dp(3), dp(4), dp(3), dp(4)) })
+                        }, LinearLayout.LayoutParams(0, maxOf(dp(50), lines(2, 15f) + dp(8)), 1f).apply { setMargins(dp(3), dp(4), dp(3), dp(4)) })
                     }
                 })
             }
@@ -1897,6 +1897,10 @@ class MainActivity : Screen(bare = true) {
         }, clash.go, clash.cancel)
     }
 
+    /** Lo que ocupan [count] líneas de texto con el tamaño de letra del móvil. */
+    private fun lines(count: Int, size: Float) =
+        Math.ceil(count * 1.33 * android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, size, resources.displayMetrics)).toInt()
+
     private fun answerLabel(answer: Questions.Answer, folders: Boolean) = when (answer) {
         Questions.Answer.BOTH -> if (folders) "Conservar las dos" else "Conservar los dos"
         Questions.Answer.SKIP -> "Omitir"
@@ -1918,7 +1922,12 @@ class MainActivity : Screen(bare = true) {
             orientation = LinearLayout.VERTICAL
             addView(Ui.text(context, title, 13f, Ui.DIM))
             addView(Ui.text(context, if (item.isDir) "carpeta" else size(item.size), 14f))
-            addView(Ui.text(context, moment(item, moments).replace(",", ""), 14f))
+            // En una sola línea: si no cabe, encoge.
+            addView(Ui.text(context, moment(item, moments).replace(",", ""), 14f).apply {
+                maxLines = 1
+                setAutoSizeTextTypeUniformWithConfiguration(9, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                setPadding(0, 0, dp(8), 0)
+            }, LinearLayout.LayoutParams(Ui.MATCH, lines(1, 14f)))
             addView(Ui.text(context, if (newer) "Más nuevo" else "", 13f, Ui.INFO))
         }
         addView(LinearLayout(context).apply {
@@ -2147,8 +2156,8 @@ class MainActivity : Screen(bare = true) {
             }
             if (Disks.isArchive(tab.path)) {
                 (row.getChildAt(0) as android.widget.ImageView).apply {
-                    imageTintList = null
-                    setImageDrawable(archiveIcon(tab.path, 22))
+                    setImageResource(R.drawable.ic_archive)
+                    imageTintList = ColorStateList.valueOf(Ui.WARN)
                 }
                 (row.getChildAt(1) as TextView).setTextColor(Ui.WARN)
             }
