@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- De Breeze Icons, de KDE (LGPL-3.0 o posterior), convertido con scripts/breeze.py: view-grid -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
-    android:viewportWidth="24" android:viewportHeight="24">
-    <path android:pathData="M4,4H10V10H4ZM14,4H20V10H14ZM4,14H10V20H4ZM14,14H20V20H14Z" android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    android:viewportWidth="16" android:viewportHeight="16">
+    <path android:pathData="M2,2 L2,4 L4,4 L4,2 L2,2 Z M7,2 L7,4 L9,4 L9,2 L7,2 Z M12,2 L12,4 L14,4 L14,2 L12,2 Z M2,7 L2,9 L4,9 L4,7 L2,7 Z M7,7 L7,9 L9,9 L9,7 L7,7 Z M12,7 L12,9 L14,9 L14,7 L12,7 Z M2,12 L2,14 L4,14 L4,12 L2,12 Z M7,12 L7,14 L9,14 L9,12 L7,12 Z M12,12 L12,14 L14,14 L14,12 L12,12 Z" android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="0.2" />
 </vector>

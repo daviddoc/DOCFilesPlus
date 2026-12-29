@@ -103,4 +103,4 @@ El APK es para ARM64 y Android 10 o posterior. La firma es siempre la misma: si 
 
 MIT. Rclone y las demás bibliotecas conservan sus licencias, incluidas en `THIRD_PARTY.txt`.
 
-Los iconos `bz_*.xml` son de [Breeze Icons](https://github.com/KDE/breeze-icons), de KDE, con licencia LGPL-3.0 o posterior. Se convierten con `scripts/breeze.py`.
+Los iconos `bz_*.xml` (tipos de archivo) y `ic_*.xml` (botones y menús) son de [Breeze Icons](https://github.com/KDE/breeze-icons), de KDE, con licencia LGPL-3.0 o posterior. Los pocos que Breeze no tiene son dibujos propios con su estilo. Se convierten con `scripts/breeze.py`.

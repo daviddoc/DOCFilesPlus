@@ -4,6 +4,17 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ## [Sin publicar]
 
+### Mejoras
+
+- **Los iconos de la app son los de Breeze**, con el grosor de los anteriores.
+- **Dentro de un comprimido**, la pestaña y la ruta salen en ámbar y con su icono, como en DOCFiles de escritorio.
+- En la barra de abajo, Borrar va en rojo y ⋮ a la derecha del todo. Comprimir pasa al menú ⋮.
+- Al sobrescribir o combinar se ve la ruta de cada archivo, como «tres/dos/uno.xlsx», y no solo su nombre.
+
+### Correcciones de errores
+
+- Con la letra grande del móvil se cortaba el texto de algunos botones al sobrescribir y combinar.
+
 ## [1.8.0] - 2026-12-29
 
 ### Nuevas funcionalidades

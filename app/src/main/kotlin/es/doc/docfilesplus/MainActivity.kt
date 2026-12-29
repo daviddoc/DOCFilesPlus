@@ -350,7 +350,7 @@ class MainActivity : Screen(bare = true) {
         filterBar = row(56).apply {
             addView(Ui.button(context, R.drawable.ic_close, "Cerrar el filtro") { Browser.closeFilter() }, square)
             addView(filterText, LinearLayout.LayoutParams(0, Ui.MATCH, 1f))
-            addView(Ui.button(context, R.drawable.ic_enter, "Buscar en las subcarpetas") { search() }, square)
+            addView(Ui.button(context, R.drawable.ic_search, "Buscar en las subcarpetas") { search() }, square)
         }
         updateBar = row(48).apply { visibility = View.GONE; setBackgroundColor(Ui.SELECTED); setPadding(dp(16), dp(2), 0, dp(2)) }
         facts = HorizontalScrollView(this).apply {
@@ -484,7 +484,8 @@ class MainActivity : Screen(bare = true) {
         steps.forEachIndexed { i, step ->
             val here = i == steps.lastIndex
             if (i > 0) row.addView(Ui.text(this, "›", 16f, Ui.DIM))
-            row.addView(Ui.text(this, Disks.label(step), 16f, if (here) Ui.TEXT else Ui.DIM).apply {
+            row.addView(Ui.text(this, Disks.label(step), 16f, if (Disks.isArchive(step)) Ui.WARN else if (here) Ui.TEXT else Ui.DIM).apply {
+                if (Disks.isArchive(step) && Paths.isRoot(step)) markArchive(this, step)
                 gravity = Gravity.CENTER_VERTICAL
                 maxLines = 1
                 setPadding(dp(if (i == 0) 2 else 7), 0, dp(7), 0)
@@ -504,6 +505,14 @@ class MainActivity : Screen(bare = true) {
         crumbs.removeAllViews()
         crumbs.addView(row, ViewGroup.LayoutParams(Ui.WRAP, Ui.MATCH))
         crumbs.post { crumbs.fullScroll(View.FOCUS_RIGHT) }
+    }
+
+    /** El dibujo de Breeze del comprimido donde está [path], como en DOCFiles de escritorio. */
+    private fun archiveIcon(path: String, size: Int) = getDrawable(Breeze.file(Look.breeze(Disks.label("${Paths.place(path)}:"))))!!.apply { setBounds(0, 0, dp(size), dp(size)) }
+
+    private fun markArchive(view: TextView, path: String) {
+        view.setCompoundDrawablesRelative(archiveIcon(path, 20), null, null, null)
+        view.compoundDrawablePadding = dp(5)
     }
 
     private fun copyPath(paths: List<String>) {
@@ -788,7 +797,8 @@ class MainActivity : Screen(bare = true) {
                 orientation = LinearLayout.VERTICAL
                 background = Ui.ripple(0)
                 val mark = View(context).apply { setBackgroundColor(if (on) Ui.ACCENT else Color.TRANSPARENT) }
-                val name = Ui.text(context, Disks.label(tab.path), 15f, if (on) Ui.TEXT else Ui.DIM).apply {
+                val name = Ui.text(context, Disks.label(tab.path), 15f, if (Disks.isArchive(tab.path)) Ui.WARN else if (on) Ui.TEXT else Ui.DIM).apply {
+                    if (Disks.isArchive(tab.path)) markArchive(this, tab.path)
                     gravity = Gravity.CENTER
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
@@ -917,20 +927,17 @@ class MainActivity : Screen(bare = true) {
                 add(if (move) R.drawable.ic_cut else R.drawable.ic_copy, if (move) "Cortar" else "Copiar") { clipSelection(move, false) }
                 bar.getChildAt(bar.childCount - 1).setOnLongClickListener { clipSelection(move, true); true }
             }
-            // Entre los resultados de una búsqueda no hay una carpeta clara donde dejarlo.
-            add(R.drawable.ic_zip, "Comprimir", Browser.found == null) { askCompress(selected()) }
-            bar.getChildAt(bar.childCount - 1).setOnLongClickListener {
-                if (Browser.found == null) Browser.compress(this, zipName(selected()), Archives.Kind.ZIP, null)
-                true
-            }
             add(R.drawable.ic_rename, "Cambiar el nombre") {
                 val items = selected()
                 if (items.size == 1) askRename(items[0]) else renameMany(items)
             }
             add(R.drawable.ic_share, "Compartir", !anyFolder) { share() }
-            add(R.drawable.ic_more, "Más opciones") { itemMenu(it) }
             add(R.drawable.ic_delete, "Borrar") { askDelete() }
-            bar.getChildAt(bar.childCount - 1).setOnLongClickListener { askDelete(forever = true); true }
+            (bar.getChildAt(bar.childCount - 1) as android.widget.ImageButton).apply {
+                imageTintList = ColorStateList.valueOf(Ui.BAD)
+                setOnLongClickListener { askDelete(forever = true); true }
+            }
+            add(R.drawable.ic_more, "Más opciones") { itemMenu(it) }
         }
     }
 
@@ -1096,7 +1103,7 @@ class MainActivity : Screen(bare = true) {
                 (row.getChildAt(2) as TextView).text = "${line.items.size}"
                 row.getChildAt(0).apply {
                     contentDescription = "${if (all) "Quitar de la selección" else "Seleccionar"}: ${line.title}"
-                    (this as android.widget.ImageButton).setImageResource(if (all) R.drawable.ic_all else if (some) R.drawable.ic_box_part else R.drawable.ic_box)
+                    (this as android.widget.ImageButton).setImageResource(if (all) R.drawable.ic_box_all else if (some) R.drawable.ic_box_part else R.drawable.ic_box)
                     imageTintList = ColorStateList.valueOf(if (all || some) Ui.ACCENT else Ui.DIM)
                     setOnClickListener { Browser.toggleAll(line.items) }
                 }
@@ -1464,6 +1471,8 @@ class MainActivity : Screen(bare = true) {
                 Browser.clearSelection()
                 chooseFolder(zips, unzip = true)
             },
+            // Entre los resultados de una búsqueda no hay una carpeta clara donde dejarlo.
+            if (Browser.found != null || inside) null else "Comprimir…" to { askCompress(items) },
             if (Browser.found != null || inside) null else (if (items.all(Browser::isPinned)) "Dejar de fijar" else "Fijar arriba") to {
                 Prefs.setPinned(Browser.path, items.map { it.name }, !items.all(Browser::isPinned))
                 Browser.clearSelection()
@@ -1807,7 +1816,7 @@ class MainActivity : Screen(bare = true) {
             shownAt = android.os.SystemClock.uptimeMillis()
             column.removeAllViews()
             column.addView(LinearLayout(this).apply {
-                addView(Ui.text(context, ask.title, 16.5f).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.MIDDLE }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+                addView(Ui.text(context, ask.title, 16.5f), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
                 addView(Ui.text(context, ask.counter, 13f, Ui.DIM).apply { setPadding(dp(10), dp(3), 0, 0) })
             })
             column.addView(ask.body)
@@ -1828,7 +1837,13 @@ class MainActivity : Screen(bare = true) {
                                 run(all.isChecked)
                                 fill()
                             }
-                        }.apply { gravity = Gravity.CENTER; setPadding(dp(6), 0, dp(6), 0) }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { setMargins(dp(3), dp(4), dp(3), dp(4)) })
+                        }.apply {
+                            gravity = Gravity.CENTER
+                            setPadding(dp(6), dp(2), dp(6), dp(2))
+                            // Con la letra grande del móvil el texto pasa a dos líneas y, si aun así no cabe, encoge.
+                            maxLines = 2
+                            setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                        }, LinearLayout.LayoutParams(0, dp(54), 1f).apply { setMargins(dp(3), dp(4), dp(3), dp(4)) })
                     }
                 })
             }
@@ -1854,14 +1869,16 @@ class MainActivity : Screen(bare = true) {
         val questions = Questions(clash.conflicts)
         askEach({
             questions.current?.let { conflict ->
-                val folder = Paths.parent(conflict.there.path)
+                // Desde la carpeta de destino, que al extraer es la raíz del comprimido.
+                val folder = Paths.parent(clash.conflicts.first { top -> conflict in top.all() }.there.path)
+                val name = conflict.there.path.removePrefix(folder).trimStart('/')
                 val alike = questions.alike().size
                 val what = if (conflict.folders) "carpetas" else "archivos"
                 val mixed = questions.total > alike + questions.position - 1
                 val trash = Disks.hasTrash(conflict.there.path)
                 val replaceable = Questions.Answer.REPLACE in questions.answers(conflict)
                 Ask(
-                    (if (conflict.folders) "La carpeta " else "") + "«${conflict.from.name}» ya existe en ${Disks.label(folder)}",
+                    (if (conflict.folders) "La carpeta " else "") + "«$name» ya existe en ${Disks.label(folder)}",
                     if (questions.total > 1) "${questions.position} de ${questions.total}" else "",
                     if (conflict.folders) Ui.text(this, merging(conflict), 14f, Ui.DIM).apply { setPadding(0, dp(10), 0, 0) } else facts(conflict),
                     if (alike < 2) null else if (questions.position > 1 && !mixed) "Aplicar a los $alike que quedan".let { if (conflict.folders) it.replace("los", "las") else it }
@@ -1900,8 +1917,8 @@ class MainActivity : Screen(bare = true) {
         fun side(title: String, item: RemoteItem, newer: Boolean) = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(Ui.text(context, title, 13f, Ui.DIM))
-            addView(Ui.text(context, if (item.isDir) "carpeta" else size(item.size), 15f).apply { typeface = mono })
-            addView(Ui.text(context, moment(item, moments), 15f).apply { typeface = mono })
+            addView(Ui.text(context, if (item.isDir) "carpeta" else size(item.size), 14f))
+            addView(Ui.text(context, moment(item, moments).replace(",", ""), 14f))
             addView(Ui.text(context, if (newer) "Más nuevo" else "", 13f, Ui.INFO))
         }
         addView(LinearLayout(context).apply {
@@ -2127,6 +2144,13 @@ class MainActivity : Screen(bare = true) {
             val row = Ui.row(this, R.drawable.ic_tab, Disks.label(tab.path), on = i == Browser.current) {
                 closeSidebar()
                 Browser.show(i)
+            }
+            if (Disks.isArchive(tab.path)) {
+                (row.getChildAt(0) as android.widget.ImageView).apply {
+                    imageTintList = null
+                    setImageDrawable(archiveIcon(tab.path, 22))
+                }
+                (row.getChildAt(1) as TextView).setTextColor(Ui.WARN)
             }
             row.setPadding(dp(16), 0, dp(4), 0)
             row.setOnLongClickListener { tabMenu(it, i, side = true); true }

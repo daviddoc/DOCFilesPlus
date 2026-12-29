@@ -84,7 +84,7 @@ class ServerActivity : Screen() {
         connect = Ui.chip(this, "Conectar", 0, Ui.ACCENT) { start() }.apply { gravity = Gravity.CENTER }
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = true; visibility = View.INVISIBLE }
         foundList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scan = Ui.chip(this, "Buscar equipos en la red", R.drawable.ic_filter) { search() }
+        scan = Ui.chip(this, "Buscar equipos en la red", R.drawable.ic_search) { search() }
 
         val pad = dp(18)
         setContentView(LinearLayout(this).apply {

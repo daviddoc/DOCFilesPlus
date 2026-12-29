@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- De Breeze Icons, de KDE (LGPL-3.0 o posterior), convertido con scripts/breeze.py: draw-star -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
-    android:viewportWidth="24" android:viewportHeight="24">
-    <path android:pathData="M12,4L14.5,9.2L20,10L16,14L17,19.700L12,17L7,19.700L8,14L4,10L9.5,9.2Z" android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    android:viewportWidth="16" android:viewportHeight="16">
+    <path android:pathData="M8.03,2 L6.155,5.939 L2.005,6.56 L4.987,9.64 L4.255,13.976 L7.974,11.939 L11.671,14 L10.987,9.66 L14.007,6.598 L9.864,5.953 Z M8.022,4 L9.243,6.731 L12.005,7.163 L9.995,9.108 L10.45,12.157 L7.987,10.784 L5.507,12.141 L5.995,9.094 L4.007,7.135 L6.773,6.723 Z" android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="0.2" />
 </vector>

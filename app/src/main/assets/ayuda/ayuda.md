@@ -62,7 +62,7 @@ Mientras se copia, el icono de pegar es un cuadrado que se llena con el porcenta
 - Si Android cierra la app a mitad, al volver te avisa de lo que se quedó sin copiar.
 
 ## Si ya hay algo con ese nombre
-Pregunta antes de escribir nada, al copiar, al mover y al extraer. Va de uno en uno, con el tamaño y la fecha de los dos, y se contesta con un toque:
+Pregunta antes de escribir nada, al copiar, al mover y al extraer. Va de uno en uno, con su ruta desde la carpeta de destino, como `tres/dos/uno.xlsx`, y el tamaño y la fecha de los dos, y se contesta con un toque:
 
 - **Conservar los dos:** el nuevo se guarda con un número, como `acta (2).txt`.
 - **Omitir:** ese no se copia. Al mover, se queda donde estaba.
@@ -224,8 +224,9 @@ Selecciona varios y toca el lápiz. Puedes buscar y reemplazar, numerar, o inser
 @captura renombrar: Cambiar varios nombres
 
 ## Comprimir y extraer
-- **Comprimir:** selecciona y toca la caja. Puedes elegir ZIP o 7Z y poner contraseña. Si la **mantienes pulsada**, crea un ZIP sin preguntar nada.
+- **Comprimir:** selecciona y elige **⋮** → «Comprimir…». Puedes elegir ZIP o 7Z y poner contraseña.
 - **Mirar dentro:** toca un ZIP, 7Z, RAR, TAR o TAR.GZ y se abre como una carpeta.
+- **Mientras estás dentro,** la pestaña y la ruta salen en ámbar, con el icono del comprimido.
 - **Sacar solo una parte:** entra, selecciona y toca «Extraer».
 - **Sacarlo todo:** entra y toca «Extraer todo», o selecciónalo y elige **⋮** → «Extraer aquí» o «Extraer en…». Vale para varios a la vez, aunque sean de tipos distintos.
 
@@ -310,7 +311,6 @@ En el móvil, mantener pulsado **Borrar** elimina sin pasar por la papelera. Sie
 |Copiar o Cortar|Eliges el destino sin moverte|
 |El icono de pegar|Pega todo aquí|
 |El icono de extraer|Extrae todo aquí|
-|Comprimir|Crea un ZIP sin preguntar|
 |Borrar|Borra para siempre, preguntando. Solo en el móvil|
 |Una carpeta de la ruta|Pestaña nueva, favoritos o copiar la ruta|
 |Una pestaña|Sus opciones|

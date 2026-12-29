@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- De Breeze Icons, de KDE (LGPL-3.0 o posterior), convertido con scripts/breeze.py: edit-select-all -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
-    android:viewportWidth="24" android:viewportHeight="24">
-    <path android:pathData="M6,4H18A2,2 0 0,1 20,6V18A2,2 0 0,1 18,20H6A2,2 0 0,1 4,18V6A2,2 0 0,1 6,4ZM8,12L11,15L16,9" android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    android:viewportWidth="16" android:viewportHeight="16">
+    <path android:pathData="M2,2 L2,5 L3,5 L3,3 L5,3 L5,2 L3,2 L2,2 Z M11,2 L11,3 L13,3 L13,4 L13,5 L14,5 L14,3 L14,2 L11,2 Z M4,4 L4,7 L7,7 L7,4 L4,4 Z M9,4 L9,7 L12,7 L12,4 L9,4 Z M4,9 L4,12 L7,12 L7,9 L4,9 Z M9,9 L9,12 L12,12 L12,9 L9,9 Z M2,11 L2,12 L2,13 L2,14 L5,14 L5,13 L3,13 L3,12 L3,11 L2,11 Z M13,11 L13,12 L13,13 L12,13 L11,13 L11,14 L12,14 L13,14 L14,14 L14,12 L14,11 L13,11 Z" android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="0.2" />
 </vector>

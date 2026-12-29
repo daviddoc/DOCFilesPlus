@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- De Breeze Icons, de KDE (LGPL-3.0 o posterior), convertido con scripts/breeze.py: document-share -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
-    android:viewportWidth="24" android:viewportHeight="24">
-    <path android:pathData="M3.5,12a2.5,2.5 0 1,0 5.0,0a2.5,2.5 0 1,0 -5.0,0ZM15.5,5.5a2.5,2.5 0 1,0 5.0,0a2.5,2.5 0 1,0 -5.0,0ZM15.5,18.5a2.5,2.5 0 1,0 5.0,0a2.5,2.5 0 1,0 -5.0,0ZM8.3,11L15.7,6.7M8.3,13L15.7,17.3" android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    android:viewportWidth="16" android:viewportHeight="16">
+    <path android:pathData="M11.5,2 C10.672,2 10,2.672 10,3.5 C10,4.328 10.672,5 11.5,5 C12.328,5 13,4.328 13,3.5 C13,2.672 12.328,2 11.5,2 Z M8.5,5 C8.224,5 8,5.224 8,5.5 C8,5.776 8.224,6 8.5,6 C8.776,6 9,5.776 9,5.5 C9,5.224 8.776,5 8.5,5 Z M6.5,6 C6.224,6 6,6.224 6,6.5 C6,6.776 6.224,7 6.5,7 C6.776,7 7,6.776 7,6.5 C7,6.224 6.776,6 6.5,6 Z M3.5,7 C2.672,7 2,7.672 2,8.5 C2,9.328 2.672,10 3.5,10 C4.328,10 5,9.328 5,8.5 C5,7.672 4.328,7 3.5,7 Z M6.5,10 C6.224,10 6,10.224 6,10.5 C6,10.776 6.224,11 6.5,11 C6.776,11 7,10.776 7,10.5 C7,10.224 6.776,10 6.5,10 Z M8.5,11 C8.224,11 8,11.224 8,11.5 C8,11.776 8.224,12 8.5,12 C8.776,12 9,11.776 9,11.5 C9,11.224 8.776,11 8.5,11 Z M11.5,11 C10.672,11 10,11.672 10,12.5 C10,13.328 10.672,14 11.5,14 C12.328,14 13,13.328 13,12.5 C13,11.672 12.328,11 11.5,11 Z" android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="0.2" />
 </vector>

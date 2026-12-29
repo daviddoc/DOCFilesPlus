@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- De Breeze Icons, de KDE (LGPL-3.0 o posterior), convertido con scripts/breeze.py: configure -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
-    android:viewportWidth="24" android:viewportHeight="24">
-    <path android:pathData="M4,7H14M18,7H20M4,17H6M10,17H20M14,7a2,2 0 1,0 4,0a2,2 0 1,0 -4,0ZM6,17a2,2 0 1,0 4,0a2,2 0 1,0 -4,0Z" android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    android:viewportWidth="16" android:viewportHeight="16">
+    <path android:pathData="M10,2.5 C9.068,2.5 8.284,3.137 8.062,4 L2,4 L2,5 L8.062,5 C8.284,5.863 9.068,6.5 10,6.5 C10.932,6.5 11.716,5.863 11.938,5 L14,5 L14,4 L11.938,4 C11.716,3.137 10.932,2.5 10,2.5 Z M5,9.5 C4.068,9.5 3.284,10.137 3.062,11 L2,11 L2,12 L3.062,12 C3.284,12.863 4.068,13.5 5,13.5 C5.932,13.5 6.716,12.863 6.938,12 L7,12 L9,12 L14,12 L14,11 L9,11 L7,11 L6.938,11 C6.716,10.137 5.932,9.5 5,9.5 Z M5,10.5 C5.552,10.5 6,10.948 6,11.5 C6,12.052 5.552,12.5 5,12.5 C4.448,12.5 4,12.052 4,11.5 C4,10.948 4.448,10.5 5,10.5 Z" android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="0.2" />
 </vector>

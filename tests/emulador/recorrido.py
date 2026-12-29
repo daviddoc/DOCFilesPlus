@@ -188,7 +188,8 @@ def _():
     tap("uno.md", long=True)
     shot("seleccion")
     shot("barra-con-comprimir")
-    tap("Comprimir")
+    tap("Más opciones", last=True)
+    tap("Comprimir…")
     tap("Contraseña (opcional)")
     write("clave")
     shot("dialogo-comprimir")
@@ -234,7 +235,8 @@ def _():
 def _():
     pruebas()
     tap("dos.md", long=True)
-    tap("Comprimir")
+    tap("Más opciones", last=True)
+    tap("Comprimir…")
     tap("7Z")
     tap("Contraseña (opcional)")
     write("abc")
@@ -905,7 +907,10 @@ def _():
     sh(f"mkdir -p {BASE}/pesado; head -c 700000000 /dev/urandom > {BASE}/pesado/datos.bin")
     pruebas()
     tap("pesado", long=True)
-    tap("Comprimir", long=True)
+    tap("Más opciones", last=True)
+    tap("Comprimir…")
+    time.sleep(1)
+    tap("Comprimir", last=True)
     ok("comprimir enseña su avance", find("Comprimidos en marcha", wait=8))
     shot("comprimiendo")
     tap("Comprimidos en marcha")
@@ -1022,7 +1027,7 @@ def _():
         if not q: break
         asked.append(q["text"])
         tap("Combinar" if "La carpeta" in q["text"] else "Conservar los dos")
-    ok("pregunta también por la carpeta y por lo de dentro", "La carpeta «fotos» ya existe en a" in asked and "«uno.txt» ya existe en fotos" in asked and len(asked) == 4, str(asked))
+    ok("pregunta también por la carpeta y por lo de dentro", "La carpeta «fotos» ya existe en a" in asked and "«fotos/uno.txt» ya existe en a" in asked and len(asked) == 4, str(asked))
     ok("conserva los dos", until(lambda: text("a/acta (2).txt") == "nueva" and text("a/fotos/uno (2).txt") == "uno2" and text("a/fotos/dos.txt") == "dos" and text("a/igual (2).txt") == "igual"), str(names("a")))
     ok("sin tocar lo que había", text("a/acta.txt") == "vieja" and text("a/fotos/uno.txt") == "uno1")
 
@@ -1104,6 +1109,54 @@ def _():
     tap("Deshacer")
     ok("y se deshace", until(lambda: text("a/fotos/uno.txt") == "uno1" and names("a/fotos") == ["uno.txt"]), str(names("a/fotos")))
     sh(f"rm -rf {R}")
+
+
+@step("letra-grande")
+def _():
+    """Con la letra grande y la pantalla estrecha de un móvil de verdad, las preguntas se leen enteras."""
+    import zipfile
+    R = f"{BASE}/grande"
+    sh(f"rm -rf {R}; mkdir -p {R}/tres/dos; printf viejo > {R}/tres/dos/uno.xlsx; printf viejo > {R}/tres/dos/dos.xlsx; touch -d '2025-12-25 20:17' {R}/tres/dos/*")
+    with zipfile.ZipFile("/tmp/tres.zip", "w") as z:
+        z.writestr("tres/dos/uno.xlsx", "nuevo"); z.writestr("tres/dos/dos.xlsx", "nuevo")
+    adb("push", "/tmp/tres.zip", f"{R}/tres.zip")
+    sh("settings put system font_scale 1.3; wm density 480")
+    try:
+        time.sleep(2)
+        pruebas()
+        tap("grande")
+        tap("tres.zip")
+        time.sleep(1)
+        shot("grande-comprimido")
+        tap("tres")
+        tap("dos")
+        shot("grande-ruta")
+        tap("Barra lateral")
+        time.sleep(1)
+        shot("grande-barra-lateral")
+        pruebas()
+        tap("grande")
+        tap("Seleccionar tres.zip")
+        shot("grande-seleccion")
+        tap("Más opciones", last=True)
+        shot("grande-menu")
+        tap("Extraer aquí")
+        ok("pregunta por la carpeta", find("La carpeta «tres» ya existe en grande", wait=15))
+        shot("grande-carpeta")
+        tap("Combinar")
+        time.sleep(1)
+        ok("la de dentro lleva su ruta", find("La carpeta «tres/dos» ya existe en grande"))
+        tap("Combinar")
+        time.sleep(1)
+        ok("y el archivo, la suya entera", find("«tres/dos/dos.xlsx» ya existe en grande") or find("«tres/dos/uno.xlsx» ya existe en grande", wait=1))
+        shot("grande-archivo")
+        tap("Aplicar a los 2")
+        tap("Sobrescribir")
+        ok("sobrescribe dentro", until(lambda: sh(f"cat {R}/tres/dos/uno.xlsx {R}/tres/dos/dos.xlsx") == "nuevonuevo"))
+    finally:
+        sh("settings put system font_scale 1.0; wm density reset")
+        time.sleep(2)
+        sh(f"rm -rf {R}")
 
 
 def new(text):
@@ -2191,7 +2244,10 @@ def _():
     folder()
     tap("Seleccionar Plantillas")
     tap("Seleccionar Proyectos")
-    tap("Comprimir", long=True)
+    tap("Más opciones", last=True)
+    tap("Comprimir…")
+    time.sleep(1)
+    tap("Comprimir", last=True)
     until(lambda: sh(f"ls {HOME}/*.zip"))
     folder()
     tap("Trabajo.zip")

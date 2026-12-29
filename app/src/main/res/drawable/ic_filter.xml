@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- De Breeze Icons, de KDE (LGPL-3.0 o posterior), convertido con scripts/breeze.py: view-filter -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
-    android:viewportWidth="24" android:viewportHeight="24">
-    <path android:pathData="M4,5H20L14,12.5V19L10,17V12.5Z" android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    android:viewportWidth="16" android:viewportHeight="16">
+    <path android:pathData="M3,2 L2,3 L2,4 L2,4.312 L6,9.969 L6,10 L6,12 L10,14 L10,10 L10,9.969 L14,4.312 L14,3 L13,2 L9,2 L7.25,2 L3,2 Z M3,3 L7.25,3 L9,3 L13,3 L13,4 L9,9.625 L9,10 L9,11 L9,12 L7,11 L7,10 L7,9.625 L3,4 L3,3 Z" android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="0.2" />
 </vector>

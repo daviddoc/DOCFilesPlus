@@ -59,6 +59,34 @@ TIPOS = {
 # Dibujo que llevan las carpetas especiales.
 CARPETAS = {"download": "folder-download", "documents": "folder-documents", "pictures": "folder-pictures", "music": "folder-music", "videos": "folder-videos"}
 
+# Los botones y menús de la app: icono de Breeze de 16 px, de un solo color.
+ACCIONES = {
+    "all": "actions/16/edit-select-all", "apps": "actions/16/view-grid", "check": "actions/16/checkmark", "close": "actions/16/window-close",
+    "copy": "actions/16/edit-copy", "cut": "actions/16/edit-cut", "delete": "places/16/user-trash", "device": "devices/16/smartphone",
+    "download": "actions/16/download", "enter": "actions/16/document-open-folder", "eye": "actions/16/view-visible", "filter": "actions/16/view-filter",
+    "history": "actions/16/view-history", "left": "actions/16/go-previous", "right": "actions/16/go-next", "more": "actions/16/overflow-menu",
+    "paste": "actions/16/edit-paste", "pause": "actions/16/media-playback-pause", "play": "actions/16/media-playback-start", "plus": "actions/16/list-add",
+    "rename": "actions/16/edit-rename", "search": "actions/16/edit-find", "settings": "actions/16/configure",
+    "share": "actions/16/document-share", "sort": "actions/16/view-sort", "star": "actions/16/draw-star", "tab": "actions/16/tab-duplicate",
+    "unzip": "actions/16/archive-extract", "up": "actions/16/go-up", "upload": "actions/16/document-open", "view_big": "actions/16/view-list-icons",
+    "view_details": "actions/16/view-list-details", "view_list": "actions/16/view-list-text", "zip": "actions/16/archive-insert", "cloud": "places/16/folder-cloud",
+}
+# Los que Breeze no tiene, o tiene mucho más gruesos: líneas de 1 px y esquinas rectas, como los suyos. Con «cloud», dentro de su nube.
+PROPIOS = {
+    "menu": ("", "M2,3.5H14M2,8H14M2,12.5H14"),
+    "drag": ("", "M3,5.5H13M3,8H13M3,10.5H13"),
+    "box": ("", "M2.5,2.5H13.5V13.5H2.5Z"),
+    "box_part": ("", "M2.5,2.5H13.5V13.5H2.5ZM5,8H11"),
+    "box_all": ("", "M2.5,2.5H13.5V13.5H2.5ZM4.8,8.2L7,10.4L11.2,6"),
+    "server": ("", "M2.5,2.5H13.5V13.5H2.5ZM2.5,6.2H13.5M2.5,9.8H13.5M10,4.35H12M10,8H12M10,11.65H12"),
+    "cloud_ok": ("cloud", "M5.4,8.9L7.3,10.6L10.6,7"),
+    "cloud_up": ("cloud", "M8,11V6M5.9,8.1L8,6L10.1,8.1"),
+    "cloud_wait": ("cloud", "M7.5,5.6V9H10.6"),
+    "cloud_alert": ("cloud", "M7.8,5V8.6M7.8,9.7V10.9"),
+}
+# Breeze dibuja con líneas de 1 de 16, que a 24 dp son 1,5. Con este borde quedan en 1,8, como los iconos que había.
+GROSOR = 0.2
+
 
 def leer(archivo):
     for _ in range(5):
@@ -102,16 +130,16 @@ def preparar(texto):
     return re.sub(rf"<{sobra}\b[^>]*/>", "", texto)
 
 
-def trazos(texto):
+def trazos(texto, lado=64):
     """Lista de (datos, relleno, regla) con todo resuelto: formas a trazos, grupos, transformaciones y degradados."""
     svg = SVG.fromstring(preparar(texto)).topicosvg(allow_text=False)
     raiz = svg.svg_root
     vb = [float(x) for x in raiz.get("viewBox").split()]
-    assert vb[2:] == [64, 64], vb
-    # Algunos empiezan más abajo: se mueven a su sitio.
-    if vb[:2] != [0, 0]:
-        svg = SVG.fromstring(re.sub(r"<svg\b([^>]*)>(.*)</svg>", rf'<svg\1><g transform="translate({-vb[0]:g} {-vb[1]:g})">\2</g></svg>',
-                                    re.sub(r'viewBox="[^"]*"', 'viewBox="0 0 64 64"', preparar(texto)), flags=re.S)).topicosvg(allow_text=False)
+    assert abs(vb[2] - vb[3]) < 0.01, vb
+    # Algunos empiezan más abajo o están en milímetros: se llevan a su sitio y a su tamaño.
+    if vb != [0, 0, lado, lado]:
+        svg = SVG.fromstring(re.sub(r"<svg\b([^>]*)>(.*)</svg>", rf'<svg\1><g transform="scale({lado / vb[2]:.8g}) translate({-vb[0]:g} {-vb[1]:g})">\2</g></svg>',
+                                    re.sub(r'viewBox="[^"]*"', 'viewBox="0 0 %d %d"' % (lado, lado), preparar(texto)), flags=re.S)).topicosvg(allow_text=False)
         raiz = svg.svg_root
     degradados = {g.get("id"): g for g in raiz.iter() if str(g.tag).endswith("Gradient")}
     lista = []
@@ -196,6 +224,25 @@ def main(icons):
     for nombre, origen in CARPETAS.items():
         todo = trazos(leer(icons / "places/64" / f"{origen}.svg"))
         (SALIDA / f"bz_folder_{nombre}.xml").write_text(dibujo(todo[len(base):], credito + origen), encoding="utf-8")
+    for nombre, origen in ACCIONES.items():
+        # Lo que es medio transparente es un relleno de adorno: en un solo color taparía el dibujo.
+        datos = [(d, regla) for d, tono, regla in trazos(leer(icons / f"{origen}.svg"), 16) if tono.startswith("#FF")]
+        (SALIDA / f"ic_{nombre}.xml").write_text(accion(datos, "", credito + origen.split("/")[-1]), encoding="utf-8")
+    for nombre, (dentro, linea) in PROPIOS.items():
+        datos = [(d, regla) for d, _, regla in trazos(leer(icons / f"{ACCIONES[dentro]}.svg"), 16)] if dentro else []
+        (SALIDA / f"ic_{nombre}.xml").write_text(accion(datos, linea, "Dibujo propio con el estilo de Breeze. Lo escribe scripts/breeze.py"), encoding="utf-8")
+
+
+def accion(rellenos, linea, nota):
+    """Un icono de botón, blanco: el color lo pone la app."""
+    s = f'<?xml version="1.0" encoding="utf-8"?>\n<!-- {nota} -->\n<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"\n' \
+        '    android:viewportWidth="16" android:viewportHeight="16">\n'
+    for d, regla in rellenos:
+        par = ' android:fillType="evenOdd"' if regla == "evenodd" else ""
+        s += f'    <path android:pathData="{d}" android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="{GROSOR}"{par} />\n'
+    if linea:
+        s += f'    <path android:pathData="{linea}" android:strokeColor="#FFFFFF" android:strokeWidth="{1 + GROSOR}" />\n'
+    return s + "</vector>\n"
 
 
 if __name__ == "__main__":

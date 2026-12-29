@@ -227,6 +227,8 @@ object Breeze {
         override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.byteCount
     }
 
+    fun file(name: String) = FILES[name] ?: R.drawable.bz_unknown
+
     /** [color] es el de la carpeta; 0 si es un archivo. */
     fun get(context: Context, name: String, size: Int, color: Int): android.graphics.Bitmap? {
         if (size <= 0) return null
@@ -240,7 +242,7 @@ object Breeze {
             draw(canvas)
         }
         if (color == 0) {
-            draw(FILES[name] ?: R.drawable.bz_unknown)
+            draw(file(name))
         } else {
             draw(R.drawable.bz_folder, color)
             draw(R.drawable.bz_folder_shade)

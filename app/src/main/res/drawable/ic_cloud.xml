@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- De Breeze Icons, de KDE (LGPL-3.0 o posterior), convertido con scripts/breeze.py: folder-cloud -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
-    android:viewportWidth="24" android:viewportHeight="24">
-    <path android:pathData="M7,18.5A4.5,4.5 0 0,1 6.5,9.5A6,6 0 0,1 18,11A3.8,3.8 0 0,1 17.5,18.5Z" android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    android:viewportWidth="16" android:viewportHeight="16">
+    <path android:pathData="M7.5,2 A4.5 4.5 0 0 0 3,6.5 A4.5 4.5 0 0 0 3,7.1 A3 3 0 0 0 1,10 A3 3 0 0 0 4,13 L11.5,13 A3.5 3.5 0 0 0 15,9.5 A3.5 3.5 0 0 0 12,6 A4.5 4.5 0 0 0 7.5,2 Z M7.5,3 A3.5 3.5 0 0 1 11,6.5 A3.5 3.5 0 0 1 11,7 A2.5 2.5 0 0 1 11.5,7 A2.5 2.5 0 0 1 14,9.5 A2.5 2.5 0 0 1 11.5,12 L4,12 A2 2 0 0 1 2,10 A2 2 0 0 1 4,8 A2 2 0 0 1 4.4,8 A3.5 3.5 0 0 1 4,6.5 A3.5 3.5 0 0 1 7.5,3 Z" android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="0.2" />
 </vector>
