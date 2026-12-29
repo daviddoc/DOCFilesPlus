@@ -224,6 +224,8 @@ def _():
     tap("Subir una carpeta")
     tap("Subir una carpeta")
     tap("Extraer todo")
+    ok("trae varios elementos sueltos y lo pregunta", find("sueltos", part=True, wait=20))
+    tap("En una carpeta")
     ok("extrae con la contraseña", until(lambda: exists("DOCFiles-pruebas/carpeta/dentro/cinco.md")))
     ok("contenido intacto", read("DOCFiles-pruebas/carpeta/dentro/cinco.md") == "contenido cinco")
 
@@ -261,6 +263,8 @@ def _():
     ok("entra en el RAR", find("Extraer todo"))
     shot("dentro-del-rar")
     tap("Extraer todo")
+    ok("trae varios elementos sueltos y lo pregunta", find("sueltos", part=True, wait=20))
+    tap("En una carpeta")
     ok("extrae el RAR", until(lambda: set(sh(f"ls {BASE}").split()) - before), sh(f"ls -R {BASE}"))
 
 
