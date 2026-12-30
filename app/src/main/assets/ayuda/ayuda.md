@@ -198,6 +198,8 @@ Por ejemplo, `acta :doc :2026` encuentra los documentos de este año con «acta�
 ## Orden y vista
 El botón de ordenar tiene todos los órdenes y las vistas a un toque: detallada, lista, iconos e iconos grandes. **La vista es de cada carpeta**; el orden es el mismo para todas.
 
+Con **«Carpetas primero»**, las carpetas van arriba. Con **«Carpetas siempre de la A a la Z»**, además, van por nombre y el orden que elijas afecta solo a los archivos. Las dos están también en Ajustes.
+
 Lo cambiado hace menos de una hora dice «Ahora mismo» o «Hace 7 minutos», y después la fecha.
 
 @captura ordenar: Orden, agrupación y vista

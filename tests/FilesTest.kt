@@ -107,6 +107,10 @@ fun filesTests() {
             RemoteItem("c", "x:c", false, 1, "2026-12-24T10:00:00.5Z"), RemoteItem("d", "x:d", false, 1, ""),
             RemoteItem("e", "x:e", true, -1, "2026-01-01T00:00:00Z"), RemoteItem("f", "x:f", true, -1, "2026-06-01T00:00:00Z"))
         check(order(mixed, Sort.DATE, false, false, true) == "fecabd") { order(mixed, Sort.DATE, false, false, true) }
+        // Con las carpetas de la A a la Z, la fecha ordena solo los archivos; sin «Carpetas primero» no cambia nada.
+        fun byName(first: Boolean) = Days.order(mixed, Sort.DATE, false, false, first, emptyList(), java.time.LocalDate.parse(jueves), u, foldersByName = true)
+            .joinToString("") { it.name }
+        check(byName(true) == "efcabd" && byName(false) == order(mixed, Sort.DATE, false, false, false))
         check(order(mixed, Sort.SIZE, false, false, true) == "efabcd")
     }
     test("«Ahora mismo» y «Hace 7 minutos», solo la primera hora") {

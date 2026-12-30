@@ -333,7 +333,7 @@ object Browser {
         val query = filter?.let(::Query)
         val list = lists[path]?.second.orEmpty()
             .filter { it.path !in leaving && (Prefs.showHidden || !it.name.startsWith(".")) && (query == null || query.matches(it)) }
-        return Days.order(list, Prefs.sortOf(path), Prefs.isAscending(path), Prefs.isGrouped(path), Prefs.foldersFirst, pins)
+        return Days.order(list, Prefs.sortOf(path), Prefs.isAscending(path), Prefs.isGrouped(path), Prefs.foldersFirst, pins, foldersByName = Prefs.foldersByName)
     }
 
     fun isPinned(item: RemoteItem) = found == null && item.name in Prefs.pins[Paths.parent(item.path)].orEmpty()
@@ -467,7 +467,7 @@ object Browser {
                     val hits = items.filter { query.matches(it, Paths.parent(it.path).removePrefix(origin)) }
                     if (hits.isNotEmpty()) {
                         results += hits
-                        panel.found = Days.order(results, Prefs.sortOf(origin), Prefs.isAscending(origin), false, Prefs.foldersFirst)
+                        panel.found = Days.order(results, Prefs.sortOf(origin), Prefs.isAscending(origin), false, Prefs.foldersFirst, foldersByName = Prefs.foldersByName)
                     }
                     if (last || results.size >= MAX_RESULTS) {
                         panel.searchId++

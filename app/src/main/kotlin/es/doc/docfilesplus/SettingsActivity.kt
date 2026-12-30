@@ -55,6 +55,10 @@ class SettingsActivity : Screen() {
             choose("Vista de las carpetas", options.map { it.label }, Prefs.view.ordinal) { Prefs.view = options[it] }
         }
         switch("Carpetas primero", Prefs.foldersFirst) { Prefs.foldersFirst = it }
+        switch("Carpetas siempre de la A a la Z", Prefs.foldersFirst && Prefs.foldersByName) {
+            Prefs.foldersByName = it
+            if (it) Prefs.foldersFirst = true
+        }
         switch("Mostrar los ocultos", Prefs.showHidden) { Prefs.showHidden = it }
         number("Tamaño de letra de la lista", Prefs.textSize, (11..24).toList()) { Prefs.textSize = it }
         row("Aparecer en «Abrir con» para todos los archivos", if (OpenWith.isEverything(this)) "Sí" else "No, solo comprimidos") {

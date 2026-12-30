@@ -809,6 +809,16 @@ class MainActivity : Screen(bare = true) {
                 render()
             },
         )
+        val byName = Prefs.foldersFirst && Prefs.foldersByName
+        pair(
+            option("Carpetas siempre de la A a la Z", if (byName) R.drawable.ic_check else 0, byName) {
+                Prefs.foldersByName = !byName
+                if (!byName) Prefs.foldersFirst = true
+                Prefs.save()
+                closePanel()
+                render()
+            },
+        )
         body.addView(Ui.line(this))
         heading("Vista de esta carpeta")
         fun look(which: Prefs.View, icon: Int) = option(which.label, icon, view == which) {

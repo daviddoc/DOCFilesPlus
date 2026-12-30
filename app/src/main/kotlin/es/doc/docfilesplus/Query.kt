@@ -230,6 +230,7 @@ object Days {
     fun order(
         items: List<RemoteItem>, sort: Sort, up: Boolean, grouped: Boolean, foldersFirst: Boolean, pins: List<String> = emptyList(),
         today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault(),
+        foldersByName: Boolean = false,
     ): List<RemoteItem> {
         val names = Comparator<RemoteItem> { a, b -> Paths.natural.compare(a.name, b.name) }
         val by: Comparator<RemoteItem> = when (sort) {
@@ -247,6 +248,8 @@ object Days {
             when {
                 p != q -> p.compareTo(q)
                 foldersFirst && a.isDir != b.isDir -> if (a.isDir) -1 else 1
+                // Entre carpetas puede mandar siempre el nombre: lo elegido ordena entonces solo los archivos.
+                foldersFirst && foldersByName && a.isDir && b.isDir -> names.compare(a, b)
                 // Con las carpetas delante, van en un solo grupo.
                 grouped && !(foldersFirst && a.isDir) && ranks[a.path] != ranks[b.path] -> ranks.getValue(a.path).compareTo(ranks.getValue(b.path))
                 else -> chosen.compare(a, b)

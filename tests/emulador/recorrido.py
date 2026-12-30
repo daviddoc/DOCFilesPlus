@@ -2515,6 +2515,25 @@ def _():
         ok("arrastrar y mover", until(lambda: there("llegada/cuatro.txt") and not there("origen/cuatro.txt")))
         time.sleep(2)
 
+        def asks():
+            return find("ya existe en llegada", part=True, wait=15) and all(find(b) for b in ["Conservar los dos", "Omitir", "Sobrescribir", "Solo si es más nuevo"])
+
+        # «uno.txt» ya está en los dos paneles.
+        for way in ["copiar", "mover"]:
+            tap("uno.txt", long=True)
+            tap(f"{way.capitalize()} al otro panel")
+            ok(f"botón {way}: pregunta como siempre", asks())
+            shot(f"paneles-ya-existe-{way}")
+            tap("Cancelar")
+            time.sleep(1)
+        for way in ["Copiar", "Mover"]:
+            drag("uno.txt", (800, 2300))
+            tap(f"{way} aquí")
+            ok(f"arrastrar y {way.lower()}: pregunta como siempre", asks())
+            tap("Cancelar")
+            time.sleep(1)
+        ok("al cancelar no cambia nada", there("origen/uno.txt") and there("llegada/uno.txt"))
+
         # Cada panel con su filtro.
         touch(0)
         tap("Filtrar y buscar")

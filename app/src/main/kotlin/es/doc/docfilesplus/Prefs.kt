@@ -42,6 +42,8 @@ object Prefs {
     var ascending = true
         private set
     var foldersFirst = true
+    /** Con las carpetas delante, van siempre de la A a la Z, se ordene como se ordene lo demás. */
+    var foldersByName = false
     var showHidden = false
 
     /** Carpetas que se ven agrupadas por fecha, y cómo van dentro de cada grupo. */
@@ -200,7 +202,7 @@ object Prefs {
         .put("orden", sort.name).put("ascendente", ascending)
         .put("agrupadas", JSONObject().also { o -> grouped.forEach { (k, v) -> if (!Disks.isArchive(k)) o.put(k, if (v.first == Sort.DATE) v.second else "${v.first.name} ${v.second}") } })
         .put("vista", view.name).put("vistas", JSONObject().also { o -> views.forEach { (k, v) -> if (!Disks.isArchive(k)) o.put(k, v.name) } })
-        .put("carpetasPrimero", foldersFirst).put("ocultos", showHidden).put("conexiones", showConnections)
+        .put("carpetasPrimero", foldersFirst).put("carpetasAZ", foldersByName).put("ocultos", showHidden).put("conexiones", showConnections)
         .put("historialEnTira", stripHistory).put("letra", textSize).put("lugarPestanas", tabsPlace.name)
         .put("tema", theme.name).put("colorCarpetas", folder.name).put("iconos", icons.name)
         .put("renombrados", JSONObject().also { o -> renames.forEach { (k, v) -> o.put(k, JSONArray(v.map { JSONObject(it.toMap()) })) } })
@@ -272,6 +274,7 @@ object Prefs {
         grouped = newGrouped
         ascending = o.optBoolean("ascendente", true)
         foldersFirst = o.optBoolean("carpetasPrimero", true)
+        foldersByName = o.optBoolean("carpetasAZ", false)
         showHidden = o.optBoolean("ocultos", false)
         showConnections = o.optBoolean("conexiones", true)
         stripHistory = o.optInt("historialEnTira", 5).coerceIn(0, 20)
