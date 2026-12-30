@@ -310,7 +310,13 @@ object Browser {
                     it.gone?.let { gone -> climb(gone, it.path) }
                     prune(it.path, it.items)
                 }
-                    .onFailure { errors[folder] = Session.explain(it) }
+                    .onFailure {
+                        errors[folder] = Session.explain(it)
+                        // Con la lista anterior en pantalla, el fallo no se vería.
+                        if (folder in shown() && !lists[folder]?.second.isNullOrEmpty()) {
+                            snack = Snack("No se ha podido actualizar «${Disks.label(folder)}»; esta lista puede ser antigua", null)
+                        }
+                    }
                 changed()
             }
         }

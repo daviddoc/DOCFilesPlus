@@ -7,6 +7,7 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 ### Correcciones de errores
 
 - Si borran desde otro equipo la carpeta que tienes abierta, al actualizar ya no se queda la lista antigua: sube a la primera carpeta que siga existiendo y lo dice.
+- Si no se puede actualizar una carpeta, por ejemplo sin conexión, avisa de que la lista puede ser antigua.
 
 ## [1.11.1] - 2026-12-30
 

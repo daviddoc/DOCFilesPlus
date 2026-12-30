@@ -2082,7 +2082,9 @@ def _():
     assert find("dentro.md", wait=20)
     subprocess.run("sudo systemctl stop smbd", shell=True, check=True)
     pull()
-    ok("sin red no se da por borrada", find("ya no existe", part=True, wait=15) is None and find("lejos4"))
+    ok("sin red avisa de que la lista puede ser antigua", find("puede ser antigua", part=True, wait=30), str([x["text"] for x in nodes() if x["text"]]))
+    shot("lista-antigua")
+    ok("y no la da por borrada", find("ya no existe", part=True, wait=5) is None and find("lejos4") and find("dentro.md"))
     subprocess.run("sudo systemctl start smbd; sudo rm -r /srv/smb/lejos4", shell=True, check=True)
 
 
