@@ -14,10 +14,29 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 - **Abrir y extraer TAR.BZ2, TAR.XZ y TAR.ZST.**
 - **Comprobar un comprimido** que ya tienes, desde ⋮, sin extraerlo.
 - **Abrir y extraer comprimidos divididos** («.zip.001», «.7z.001», «.z01», «.r00» y «.part1.rar»), tocando cualquiera de sus partes. Si falta una, dice cuál.
+- **Cambiar el nombre de un favorito** sin tocar la carpeta: mantenlo pulsado en la barra lateral.
+
+### Mejoras
+
+- La tira de pestañas solo se ve cuando hay más de una.
+- Con dos paneles la cabecera es más baja y no repite la ruta.
+- Iconos más claros para copiar o mover al otro panel, separados del resto.
+- Menús de ⋮ agrupados y «Borrar» para siempre en rojo.
+- Al comprimir, «Nivel» y «Partes» con su nombre, y aviso de que la contraseña no se puede recuperar.
+- Ajustes ordenados por apartados.
+- «Móvil» ya no viene repetido en favoritos.
+- Fechas en español aunque el dispositivo esté en otro idioma.
+- La papelera explica dónde queda lo borrado de cada servicio.
+- **Más seguridad:** se recuerda el certificado de tus servidores y no se envía nada si cambia; las contraseñas se escriben ocultas; otras apps no pueden abrir rutas de tus conexiones.
+- **Más rapidez** al ordenar, buscar y copiar carpetas de un servidor.
+- En SMB y FTP cada archivo subido se vuelve a descargar para comprobarlo (gasta el doble de datos).
 
 ### Correcciones de errores
 
 - Un RAR en varias partes guardado en OneDrive u otro servidor no se podía extraer: solo se descargaba la primera.
+- Al mover entre sitios, el original se queda si la copia no se ha podido comprobar o si ha cambiado mientras tanto.
+- Subir, mover o duplicar en una nube ya no puede pisar algo con el mismo nombre que haya aparecido entretanto.
+- Una descarga de un documento de Google que se corta no deja un archivo a medias.
 
 ## [1.10.0] - 2026-12-30
 

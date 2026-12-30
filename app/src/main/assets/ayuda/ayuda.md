@@ -23,7 +23,7 @@ Se abre con el botón de arriba a la izquierda. De arriba abajo tiene las pesta�
 ## Pestañas
 - **Nueva:** barra lateral → «Pestaña nueva», o mantén pulsada una carpeta de la ruta o un favorito y elige «Abrir en pestaña nueva».
 - **Más opciones:** mantén pulsada una pestaña para duplicarla, cerrarla, reabrir la última que cerraste o abrir una nueva en tu carpeta de inicio. En la barra lateral, igual.
-- **Cambiar:** desliza la lista a los lados o toca la pestaña.
+- **Cambiar:** desliza la lista a los lados o toca la pestaña. Con una sola pestaña la tira no se ve; aparece al abrir la segunda.
 - **Dónde se ven:** en Ajustes → Pestañas. Pueden ir abajo, arriba o solo en la barra lateral.
 
 ## Dos paneles en la tableta
@@ -36,6 +36,7 @@ En una pantalla grande hay dos paneles, cada uno con su ruta, sus pestañas y su
 ## Favoritos e historial
 - **Añadir:** dentro de la carpeta, **⋮** → «Añadir a favoritos».
 - **Quitar o abrir en otra pestaña:** mantenlo pulsado en la barra lateral.
+- **Cambiar su nombre:** mantenlo pulsado → «Cambiar el nombre del favorito». Solo cambia cómo se llama en la lista; la carpeta no se toca.
 - **Ordenar:** arrástralo por las rayas de la derecha.
 
 @captura favorito: Menú de un favorito
@@ -351,7 +352,7 @@ En el móvil, mantener pulsado **Borrar** elimina sin pasar por la papelera. Sie
 |Borrar|Borra para siempre, preguntando. Solo en el móvil|
 |Una carpeta de la ruta|Pestaña nueva, favoritos o copiar la ruta|
 |Una pestaña|Sus opciones|
-|Un favorito|Pestaña nueva o quitarlo. Si arrastras, lo ordenas|
+|Un favorito|Pestaña nueva, cambiar su nombre o quitarlo. Si arrastras, lo ordenas|
 |Una carpeta del historial|Pestaña nueva, favoritos o borrar el historial|
 |Una conexión|Editarla o quitarla|
 
