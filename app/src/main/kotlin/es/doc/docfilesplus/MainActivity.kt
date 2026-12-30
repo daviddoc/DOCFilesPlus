@@ -1733,6 +1733,7 @@ class MainActivity : Screen(bare = true) {
                 chooseFolder(zips, unzip = true)
             },
             // Entre los resultados de una búsqueda no hay una carpeta clara donde dejarlo.
+            zips.singleOrNull()?.let { zip -> "Comprobar" to { Browser.verify(this, zip) } },
             if (Browser.found != null || inside) null else "Comprimir…" to { askCompress(items) },
             if (Browser.found != null || inside) null else (if (items.all(Browser::isPinned)) "Dejar de fijar" else "Fijar arriba") to {
                 Prefs.setPinned(Browser.path, items.map { it.name }, !items.all(Browser::isPinned))
@@ -1867,7 +1868,7 @@ class MainActivity : Screen(bare = true) {
         }
         val kind = RadioGroup(this).apply {
             orientation = RadioGroup.HORIZONTAL
-            Archives.Kind.entries.forEachIndexed { i, k -> addView(RadioButton(context).apply { id = i + 1; text = k.name.let { if (it == "SEVEN") "7Z" else it }; setPadding(0, 0, dp(24), 0) }) }
+            Archives.Kind.entries.forEachIndexed { i, k -> addView(RadioButton(context).apply { id = i + 1; text = k.label; setPadding(0, 0, dp(16), 0) }) }
             check(1)
         }
         val password = passwordField("Contraseña (opcional)")
@@ -1896,6 +1897,13 @@ class MainActivity : Screen(bare = true) {
             text = "Comprobar al terminar"
             isChecked = true
         }
+        // El TAR.GZ no admite contraseña ni partes.
+        kind.setOnCheckedChangeListener { _, id ->
+            val plain = Archives.Kind.entries[id - 1] == Archives.Kind.TARGZ
+            password.visibility = if (plain) View.GONE else View.VISIBLE
+            volume.visibility = password.visibility
+            if (plain) volume.setSelection(0)
+        }
         val dialog = AlertDialog.Builder(this).setTitle("Comprimir ${Browser.count(items.size)}")
             .setView(ScrollView(this).apply { addView(form(name, kind, password, level, volume, other, check)) })
             .setPositiveButton("Comprimir", null).setNegativeButton("Cancelar", null).create()
@@ -1910,9 +1918,11 @@ class MainActivity : Screen(bare = true) {
                     other.error = "Escribe un tamaño en MB"
                 } else {
                     dialog.dismiss()
+                    val chosen = Archives.Kind.entries[kind.checkedRadioButtonId - 1]
+                    val plain = chosen == Archives.Kind.TARGZ
                     Browser.compress(
-                        this, typed, Archives.Kind.entries[kind.checkedRadioButtonId - 1], password.text.toString().ifEmpty { null },
-                        Archives.Level.entries[level.selectedItemPosition], mb shl 20, check.isChecked,
+                        this, typed, chosen, password.text.toString().takeIf { it.isNotEmpty() && !plain },
+                        Archives.Level.entries[level.selectedItemPosition], if (plain) 0 else mb shl 20, check.isChecked,
                     )
                 }
             }
@@ -1927,7 +1937,7 @@ class MainActivity : Screen(bare = true) {
             .setTitle(locked.item.name)
             .setMessage(if (locked.again) "La contraseña no es correcta. Prueba otra vez." else "Está protegido con contraseña.")
             .setView(form(field))
-            .setPositiveButton(if (locked.enter) "Entrar" else "Extraer") { _, _ -> typed = field.text.toString() }
+            .setPositiveButton(if (locked.check) "Comprobar" else if (locked.enter) "Entrar" else "Extraer") { _, _ -> typed = field.text.toString() }
             .setNegativeButton("Cancelar", null)
             .setOnDismissListener {
                 lockDialog = null

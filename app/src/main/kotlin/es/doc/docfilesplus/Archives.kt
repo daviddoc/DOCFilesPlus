@@ -13,6 +13,9 @@ import org.apache.commons.compress.archivers.sevenz.SevenZMethodConfiguration
 import org.apache.commons.compress.archivers.sevenz.SevenZOutputFile
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 import org.apache.commons.compress.utils.MultiReadOnlySeekableByteChannel
 import org.tukaani.xz.LZMA2Options
 import net.lingala.zip4j.model.enums.CompressionLevel
@@ -25,15 +28,30 @@ import java.nio.ByteBuffer
 import java.nio.channels.Channels
 import java.nio.channels.SeekableByteChannel
 import java.nio.file.Files
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.zip.CRC32
+import java.util.zip.GZIPOutputStream
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import java.util.zip.GZIPInputStream
 
 class BadPassword : IOException("La contraseña no es correcta")
 
-/** Comprimir y extraer ZIP y 7Z. Los RAR los extrae el motor. */
+/** Comprimir y extraer ZIP, 7Z y TAR. Los RAR los extrae el motor. */
 object Archives {
-    enum class Kind(val extension: String) { ZIP("zip"), SEVEN("7z") }
+    enum class Kind(val label: String, val extension: String) {
+        ZIP("ZIP", "zip"), SEVEN("7Z", "7z"), TARGZ("TAR.GZ", "tar.gz");
 
-    private val tars = listOf(".tar", ".tar.gz", ".tgz")
+        /** Sin comprimir, un TAR.GZ es un TAR a secas. */
+        fun extensionFor(level: Level) = if (this == TARGZ && level == Level.STORE) "tar" else extension
+    }
+
+    private val tars = listOf(".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tbz", ".tar.xz", ".txz", ".tar.zst", ".tzst")
+
+    /** El Zstandard lo descomprime el motor: aquí se le pide. */
+    var unzstd: (from: File, to: File, watch: Watch) -> Unit = { _, _, _ -> throw IOException("No se puede descomprimir ZST") }
 
     enum class Level(val label: String) { STORE("Sin comprimir"), FAST("Rápido"), NORMAL("Normal"), MAX("Máximo") }
 
@@ -128,6 +146,9 @@ object Archives {
             "application/vnd.rar", "application/rar", "application/x-rar", "application/x-rar-compressed" -> "rar"
             "application/x-tar", "application/x-gtar" -> "tar"
             "application/x-compressed-tar", "application/x-gtar-compressed" -> "tar.gz"
+            "application/x-bzip-compressed-tar", "application/x-bzip2-compressed-tar" -> "tar.bz2"
+            "application/x-xz-compressed-tar" -> "tar.xz"
+            "application/x-zstd-compressed-tar" -> "tar.zst"
             else -> return name
         }
         return "$name.$ending"
@@ -156,7 +177,7 @@ object Archives {
     fun list(archive: File, password: String?, watch: Watch = Watch()): List<Entry> {
         if (isTar(archive.name)) {
             val found = ArrayList<Entry>()
-            tar(archive) { _, entry ->
+            tar(archive, watch) { _, entry ->
                 watch.check()
                 found += Entry(entry.name, entry.isDirectory, entry.size, entry.lastModifiedTime?.toMillis() ?: 0)
             }
@@ -188,16 +209,43 @@ object Archives {
     private fun damaged(archive: File, cause: Exception) =
         IOException("El archivo está dañado o no se admite" + if (volume(archive.name) != null) ", o le falta alguna parte" else "", cause)
 
-    private fun gzipped(file: File) = file.inputStream().use { it.read() == 0x1F && it.read() == 0x8B }
+    private enum class Packing { NONE, GZIP, BZIP2, XZ, ZSTD }
+
+    /** Con qué está comprimido un TAR, por lo que trae y no por su nombre. */
+    private fun packing(file: File): Packing {
+        val head = ByteArray(6)
+        val n = file.inputStream().use { it.read(head) }
+        fun starts(vararg bytes: Int) = n >= bytes.size && bytes.indices.all { head[it] == bytes[it].toByte() }
+        return when {
+            starts(0x1F, 0x8B) -> Packing.GZIP
+            starts(0x42, 0x5A, 0x68) -> Packing.BZIP2
+            starts(0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00) -> Packing.XZ
+            starts(0x28, 0xB5, 0x2F, 0xFD) -> Packing.ZSTD
+            else -> Packing.NONE
+        }
+    }
 
     /** Recorre un TAR, comprimido o no. Los enlaces se saltan: podrían llevar fuera de la carpeta. */
-    private fun tar(archive: File, block: (InputStream, TarArchiveEntry) -> Unit) {
+    private fun tar(archive: File, watch: Watch = Watch(), block: (InputStream, TarArchiveEntry) -> Unit) {
+        var temp: File? = null
         try {
-            archive.inputStream().buffered(256 * 1024).use { raw ->
-                val packed = gzipped(archive)
-                // Va en bloques de 512: si no cuadra, se cortó al descargarlo o copiarlo.
-                if (!packed && archive.length() % 512 != 0L) throw IOException("El archivo está incompleto")
-                val plain = if (packed) GZIPInputStream(raw, 64 * 1024) else raw
+            val packed = packing(archive)
+            val source = if (packed != Packing.ZSTD) archive else {
+                // Se descomprime entero aparte y se borra al acabar.
+                val made = File.createTempFile("docfiles-zst", ".tar").also { temp = it }
+                made.delete()
+                unzstd(archive, made, watch)
+                made
+            }
+            // Va en bloques de 512: si no cuadra, se cortó al descargarlo o copiarlo.
+            if (packed == Packing.NONE && source.length() % 512 != 0L) throw IOException("El archivo está incompleto")
+            source.inputStream().buffered(256 * 1024).use { raw ->
+                val plain = when (packed) {
+                    Packing.GZIP -> GZIPInputStream(raw, 64 * 1024)
+                    Packing.BZIP2 -> BZip2CompressorInputStream(raw, true)
+                    Packing.XZ -> XZCompressorInputStream(raw, true, 192 * 1024)
+                    Packing.NONE, Packing.ZSTD -> raw
+                }
                 TarArchiveInputStream(plain, "UTF-8").use { tar ->
                     var any = false
                     while (true) {
@@ -206,6 +254,9 @@ object Archives {
                         if (entry.isDirectory || entry.isFile && !entry.isLink && !entry.isSymbolicLink) block(tar, entry)
                     }
                     if (!any) throw IOException("El archivo está vacío o dañado")
+                    // La suma de comprobación va al final: hay que llegar.
+                    val rest = ByteArray(8192)
+                    while (plain.read(rest) >= 0) watch.check()
                 }
             }
         } catch (e: java.io.EOFException) {
@@ -214,10 +265,12 @@ object Archives {
             throw IOException("El archivo está dañado o no se admite", e)
         } catch (e: IllegalArgumentException) {
             throw IOException("El archivo está dañado o no se admite", e)
+        } finally {
+            temp?.delete()
         }
     }
 
-    private fun untar(archive: File, into: File, watch: Watch) = tar(archive) { input, entry ->
+    private fun untar(archive: File, into: File, watch: Watch) = tar(archive, watch) { input, entry ->
         watch.check()
         // «./» es la propia carpeta.
         if (entry.name.trim('/', '.').isEmpty() && entry.isDirectory) return@tar
@@ -235,7 +288,11 @@ object Archives {
 
     /** Lo que ocupa un TAR sin comprimir. El gzip lo apunta al final, salvo si pasa de 4 GB. */
     private fun tarSize(archive: File): Long {
-        if (!gzipped(archive)) return archive.length()
+        when (packing(archive)) {
+            Packing.NONE -> return archive.length()
+            Packing.GZIP -> {}
+            else -> return 0
+        }
         val size = java.io.RandomAccessFile(archive, "r").use {
             it.seek(it.length() - 4)
             Integer.reverseBytes(it.readInt()).toLong() and 0xFFFFFFFFL
@@ -274,10 +331,18 @@ object Archives {
                 .filter { !Files.isSymbolicLink(it.toPath()) }
                 .map { it to it.relativeTo(base).invariantSeparatorsPath }.toList()
         }
-        val out = Split(target, volume)
+        // El TAR.GZ no admite contraseña ni partes.
+        require(kind != Kind.TARGZ || password == null)
+        val out = Split(target, if (kind == Kind.TARGZ) 0 else volume)
         var complete = false
         try {
-            out.use { if (kind == Kind.ZIP) zip(files, it, password, watch, level) else seven(files, it, password, watch, level) }
+            out.use {
+                when (kind) {
+                    Kind.ZIP -> zip(files, it, password, watch, level)
+                    Kind.SEVEN -> seven(files, it, password, watch, level)
+                    Kind.TARGZ -> targz(files, it, watch, level)
+                }
+            }
             complete = true
         } finally {
             if (!complete) out.made.forEach { it.delete() }
@@ -330,7 +395,23 @@ object Archives {
             return total
         }
 
-        override fun read(dst: ByteBuffer) = throw UnsupportedOperationException()
+        override fun read(dst: ByteBuffer): Int {
+            if (position >= length) return -1
+            val start = position
+            while (dst.hasRemaining() && position < length) {
+                val n = if (size > 0) (position / size).toInt() else 0
+                val inside = if (size > 0) position % size else position
+                val left = if (size > 0) minOf(length - position, size - inside) else length - position
+                val piece = dst.duplicate().apply { limit(position() + minOf(dst.remaining().toLong(), left).toInt()) }
+                val file = part(n)
+                val read = file.channel.read(piece, inside)
+                if (read <= 0) break
+                dst.position(dst.position() + read)
+                position += read
+            }
+            return (position - start).toInt()
+        }
+
         override fun truncate(size: Long) = throw UnsupportedOperationException()
         override fun position() = position
         override fun position(newPosition: Long) = apply { position = newPosition }
@@ -393,10 +474,117 @@ object Archives {
                 if (!source.isDirectory) source.inputStream().use { input -> pump(input, watch) { b, n -> it.write(b, 0, n) } }
                 it.closeArchiveEntry()
             }
+            if (password != null) {
+                it.finish()
+                hideNames(target, password)
+            }
         }
     }
 
-    /** Lee enteros todos los archivos de un ZIP o un 7Z sin escribir nada: falla si alguno no sale bien. [first] es el archivo que se abre. */
+    /**
+     * Cifra la lista de nombres de un 7Z recién hecho, como hace 7-Zip: la biblioteca solo cifra el contenido.
+     * La cabecera va al final; se cambia por ella cifrada y detrás se apunta cómo abrirla.
+     */
+    private fun hideNames(out: SeekableByteChannel, password: String) {
+        fun at(position: Long, length: Int): ByteBuffer {
+            val buffer = ByteBuffer.allocate(length).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            out.position(position)
+            while (buffer.hasRemaining()) if (out.read(buffer) < 0) throw IOException("No se han podido ocultar los nombres")
+            buffer.flip()
+            return buffer
+        }
+        fun put(position: Long, bytes: ByteArray) {
+            out.position(position)
+            val buffer = ByteBuffer.wrap(bytes)
+            while (buffer.hasRemaining()) out.write(buffer)
+        }
+        val start = at(12, 20)
+        val offset = start.long
+        val size = start.long.toInt()
+        val header = ByteArray(size).also { at(32 + offset, size).get(it) }
+        if (header.isEmpty() || header[0] != 1.toByte()) throw IOException("No se han podido ocultar los nombres")
+
+        // La clave de 7-Zip: la contraseña y un contador, medio millón de veces.
+        val cycles = 19
+        val secret = password.toByteArray(Charsets.UTF_16LE)
+        val digest = MessageDigest.getInstance("SHA-256")
+        val counter = ByteArray(8)
+        for (round in 0 until (1 shl cycles)) {
+            digest.update(secret)
+            digest.update(counter)
+            var i = 0
+            while (++counter[i] == 0.toByte()) i++
+        }
+        val iv = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val cipher = Cipher.getInstance("AES/CBC/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(digest.digest(), "AES"), IvParameterSpec(iv))
+        val hidden = cipher.doFinal(header.copyOf((size + 15) / 16 * 16))
+
+        val next = java.io.ByteArrayOutputStream()
+        fun byte(vararg values: Int) = values.forEach(next::write)
+        fun number(value: Long) {
+            var first = 0
+            var mask = 0x80
+            var extra = 0
+            while (extra < 8) {
+                if (value < 1L shl (7 * (extra + 1))) {
+                    first = first or (value ushr (8 * extra)).toInt()
+                    break
+                }
+                first = first or mask
+                mask = mask ushr 1
+                extra++
+            }
+            byte(first)
+            for (i in 0 until extra) byte((value ushr (8 * i)).toInt() and 0xFF)
+        }
+        // Cabecera empaquetada: dónde está, con qué se ha cifrado y cuánto y qué suma tiene sin cifrar.
+        byte(0x17, 0x06)
+        number(offset)
+        number(1)
+        byte(0x09)
+        number(hidden.size.toLong())
+        byte(0x00, 0x07, 0x0B, 0x01, 0x00, 0x01, 0x24, 0x06, 0xF1, 0x07, 0x01, 18, cycles or 0x40, 0x0F)
+        next.write(iv)
+        byte(0x0C)
+        number(size.toLong())
+        byte(0x0A, 0x01)
+        val sum = CRC32().apply { update(header) }.value
+        for (i in 0 until 4) byte((sum ushr (8 * i)).toInt() and 0xFF)
+        byte(0x00, 0x00)
+        val encoded = next.toByteArray()
+
+        put(32 + offset, hidden)
+        put(32 + offset + hidden.size, encoded)
+        val fixed = ByteBuffer.allocate(20).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        fixed.putLong(offset + hidden.size).putLong(encoded.size.toLong()).putInt(CRC32().apply { update(encoded) }.value.toInt())
+        val check = CRC32().apply { update(fixed.array()) }.value.toInt()
+        put(8, ByteBuffer.allocate(24).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(check).put(fixed.array()).array())
+    }
+
+    private fun targz(files: List<Pair<File, String>>, target: Split, watch: Watch, level: Level) {
+        val file = Channels.newOutputStream(target).buffered(256 * 1024)
+        val out = if (level == Level.STORE) file else object : GZIPOutputStream(file, 64 * 1024) {
+            init {
+                def.setLevel(if (level == Level.FAST) 1 else if (level == Level.MAX) 9 else 6)
+            }
+        }
+        TarArchiveOutputStream(out, "UTF-8").use { tar ->
+            tar.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX)
+            tar.setBigNumberMode(TarArchiveOutputStream.BIGNUMBER_POSIX)
+            for ((source, name) in files) {
+                watch.check()
+                val entry = TarArchiveEntry(if (source.isDirectory) "$name/" else name)
+                entry.setModTime(source.lastModified())
+                if (!source.isDirectory) entry.size = source.length()
+                tar.putArchiveEntry(entry)
+                if (!source.isDirectory) source.inputStream().use { input -> pump(input, watch) { b, n -> tar.write(b, 0, n) } }
+                tar.closeArchiveEntry()
+            }
+        }
+    }
+
+    /** Lee enteros todos los archivos de un ZIP, un 7Z o un TAR sin escribir nada: falla si alguno no sale bien. [first] es el archivo que se abre. */
     fun test(first: File, password: String?, watch: Watch) {
         val buffer = ByteArray(128 * 1024)
         fun drain(name: String, size: Long, read: (ByteArray) -> Int) {
@@ -410,7 +598,9 @@ object Archives {
             if (got != size) throw IOException("«$name» no saldría entero")
         }
         try {
-            if (is7z(first)) {
+            if (isTar(first.name)) {
+                tar(first, watch) { input, entry -> if (!entry.isDirectory) drain(entry.name, entry.size, input::read) }
+            } else if (is7z(first)) {
                 openSeven(first, password).use { seven ->
                     while (true) {
                         watch.check()
@@ -422,13 +612,20 @@ object Archives {
                 open(first, password) { zip ->
                     for (header in zip.fileHeaders) {
                         watch.check()
+                        if (header.isEncrypted && password == null) throw BadPassword()
                         if (!header.isDirectory) zip.getInputStream(header).use { input -> drain(header.fileName, header.uncompressedSize, input::read) }
                     }
                 }
             }
         } catch (e: Cancelled) {
             throw e
+        } catch (e: BadPassword) {
+            throw e
+        } catch (e: PasswordRequiredException) {
+            throw BadPassword()
         } catch (e: Exception) {
+            // Con los nombres cifrados, otra contraseña se nota como un archivo que no se entiende.
+            if (password != null && is7z(first)) throw BadPassword()
             throw IOException("La comprobación ha fallado: ${e.message}", e)
         }
     }

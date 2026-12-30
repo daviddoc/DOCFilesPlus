@@ -11,6 +11,10 @@ import kotlin.concurrent.thread
 
 /** Pestañas, listas, selección y operaciones. Todo su estado se toca solo en el hilo principal. */
 object Browser {
+    init {
+        Archives.unzstd = Engine::unzstd
+    }
+
     class Tab(var path: String) {
         val back = ArrayDeque<String>()
 
@@ -43,7 +47,7 @@ object Browser {
 
     class Snack(val text: String, val undo: (() -> Unit)?)
     /** Un comprimido que pide contraseña. */
-    class Locked(val item: RemoteItem, val again: Boolean, val enter: Boolean = false, val to: String = "", val keep: Boolean = false)
+    class Locked(val item: RemoteItem, val again: Boolean, val enter: Boolean = false, val to: String = "", val keep: Boolean = false, val check: Boolean = false)
     /** APK guardados desde Aplicaciones, y lo que no se haya podido guardar. */
     class Saved(val folder: String, val items: List<RemoteItem>, val problems: List<String>)
     /** Un comprimido con varios elementos sin una carpeta que los reúna. [apart]: en una carpeta con su nombre. */
@@ -1085,7 +1089,8 @@ object Browser {
         val folder = path
         finishDeletion(context)
         selection = null
-        val row = Moving(Kind.ZIP, "$name.${kind.extension}", folder)
+        val extension = kind.extensionFor(level)
+        val row = Moving(Kind.ZIP, "$name.$extension", folder)
         tracked(context, "Comprimiendo ${count(items.size)}", row, { watch ->
             val temp = File(app.cacheDir, "temporal-${UUID.randomUUID()}")
             // En el dispositivo se crea ya en su carpeta, para no escribirlo dos veces.
@@ -1103,11 +1108,13 @@ object Browser {
                 }
                 temp.mkdirs()
                 if (!work.mkdirs()) throw EngineException("No se ha podido preparar el comprimido")
-                val made = Archives.create(kind, sources, File(work, "$name.${kind.extension}"), password, watch, level, volume)
+                val made = Archives.create(kind, sources, File(work, "$name.$extension"), password, watch, level, volume)
                 if (check) Archives.test(made.first(), password, watch)
                 // Ni el nombre entero ni el de la primera parte pueden pisar nada.
                 val taken = Disks.names(folder)
-                val whole = Paths.free("$name.${kind.extension}", false) { it.lowercase() in taken || "${it.lowercase()}.001" in taken }
+                // El número va antes de la extensión entera: «copia (2).tar.gz».
+                val whole = generateSequence(1) { it + 1 }.map { if (it == 1) "$name.$extension" else "$name ($it).$extension" }
+                    .first { it.lowercase() !in taken && "${it.lowercase()}.001" !in taken }
                 val names = if (made.size == 1) listOf(whole) else made.map { "$whole.${it.name.substringAfterLast('.')}" }
                 names.firstOrNull { it.lowercase() in taken }?.let { throw EngineException("Ya existe «$it» en la carpeta") }
                 val targets = names.map { Paths.join(folder, it) }
@@ -1168,6 +1175,32 @@ object Browser {
     }
 
     /** Entra en un comprimido como si fuera una carpeta. */
+    /** Lee un comprimido entero, sin extraer nada, y dice si está bien. */
+    fun verify(context: Context, item: RemoteItem, password: String? = null) {
+        val app = context.applicationContext
+        selection = null
+        val row = Moving(Kind.UNZIP, item.name, Disks.folderOf(item.path))
+        tracked(context, "Comprobando «${item.name}»", row, { watch ->
+            val temp = File(app.cacheDir, "temporal-${UUID.randomUUID()}")
+            try {
+                val archive = archiveFile(app, item, temp, watch) { row.total = it }
+                val rar = Archives.isRar(archive)
+                val inflated = if (rar) Engine.rarSize(archive, password) else Archives.size(archive, password)
+                row.total = if (inflated <= 0) 0 else counted(watch) - row.from + inflated
+                if (rar) Engine.testRar(archive, password, watch) else Archives.test(archive, password, watch)
+                true
+            } catch (e: BadPassword) {
+                false
+            } finally {
+                temp.deleteRecursively()
+            }
+        }) { fine ->
+            if (fine) alert = "Comprobado" to "«${item.name}» está bien: se puede extraer entero."
+            else ask(Locked(item, password != null, check = true))
+            changed()
+        }
+    }
+
     fun enter(context: Context, item: RemoteItem, password: String? = null) {
         Disks.archives.values.firstOrNull { it.origin == item }?.let { return go("${it.id}:") }
         val app = context.applicationContext
@@ -1251,6 +1284,7 @@ object Browser {
     fun answered(context: Context, question: Locked, password: String?) {
         asking = null
         when {
+            password != null && question.check -> verify(context, question.item, password)
             password != null && question.enter -> enter(context, question.item, password)
             password != null -> extract(context, listOf(question.item), question.to, password, question.keep)
             question.keep -> clips.add(0, Clip(question.item, false, unzip = true))

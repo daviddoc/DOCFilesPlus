@@ -20,15 +20,29 @@ object Engine {
     /** Extrae un RAR en una carpeta vacía. */
     fun extractRar(archive: File, into: File, password: String?, watch: Watch) {
         into.mkdirs()
+        native(watch, "No se ha podido extraer el RAR") { Bridge.extractRar(archive.path, password.orEmpty(), into.path) }
+    }
+
+    fun testRar(archive: File, password: String?, watch: Watch) =
+        native(watch, "No se ha podido comprobar el RAR") { Bridge.testRar(archive.path, password.orEmpty()) }
+
+    /** Descomprime un Zstandard en [to], sin pasar del sitio que queda libre. */
+    fun unzstd(from: File, to: File, watch: Watch) {
+        val room = (to.parentFile?.usableSpace ?: 0) - 100_000_000L
+        native(watch, "No se ha podido descomprimir") { Bridge.unzstd(from.path, to.path, maxOf(room, 0)) }
+    }
+
+    /** Un trabajo largo del motor: se puede cancelar y lleva su avance. */
+    private fun native(watch: Watch, failed: String, work: () -> Unit) {
         watch.check()
         watch.onCancel = { Bridge.cancelRar() }
         watch.outside = { Bridge.rarProgress() }
         try {
-            Bridge.extractRar(archive.path, password.orEmpty(), into.path)
+            work()
         } catch (e: Exception) {
             watch.check()
             if (e.message == Bridge.RarPassword) throw BadPassword()
-            throw EngineException(e.message ?: "No se ha podido extraer el RAR")
+            throw EngineException(e.message ?: failed)
         } finally {
             watch.onCancel = {}
             val done = Bridge.rarProgress()

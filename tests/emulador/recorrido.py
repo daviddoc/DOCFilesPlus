@@ -333,6 +333,52 @@ def _():
         sh(f"rm -r {BASE}/fotos {BASE}/{name}")
 
 
+@step("targz-zst-y-comprobar")
+def _():
+    os.makedirs("/tmp/mas/album", exist_ok=True)
+    open("/tmp/mas/album/nota.md", "w").write("hola zst")
+    subprocess.run("tar -C /tmp/mas -cf - album | zstd -qf -o /tmp/mas.tar.zst", shell=True, check=True)
+    subprocess.run(["tar", "cJf", "/tmp/mas.tar.xz", "-C", "/tmp/mas", "album"], check=True)
+    for name in ["mas.tar.zst", "mas.tar.xz"]:
+        adb("push", "/tmp/" + name, f"{BASE}/{name}")
+        pruebas()
+        tap(name)
+        ok(f"entra en {name}", find("Extraer todo", wait=20))
+        tap("Extraer todo")
+        ok(f"{name}: se extrae", until(lambda: exists("album/nota.md"), 40) and read("album/nota.md") == "hola zst", sh(f"ls {BASE}"))
+        sh(f"rm -r {BASE}/album {BASE}/{name}")
+    sh(f"mkdir -p {BASE}/album; echo 'hola tgz' > {BASE}/album/nota.md")
+    pruebas()
+    tap("album", long=True)
+    tap("Más opciones", last=True)
+    tap("Comprimir…")
+    tap("TAR.GZ")
+    ok("el TAR.GZ no ofrece contraseña ni partes", find("Contraseña (opcional)", wait=1) is None and find("En un solo archivo", wait=1) is None)
+    shot("dialogo-targz")
+    tap("Comprimir", last=True)
+    ok("crea el TAR.GZ", until(lambda: exists("album.tar.gz"), 40), sh(f"ls {BASE}"))
+
+    def check(name, password=None):
+        pruebas()
+        tap(name, long=True)
+        tap("Más opciones", last=True)
+        tap("Comprobar")
+        if password:
+            tap("Contraseña", wait=20)
+            write(password)
+            tap("Comprobar", last=True)
+
+    check("album.tar.gz")
+    ok("comprueba el TAR.GZ", find("está bien", part=True, wait=30))
+    shot("comprobado")
+    sh(f"head -c 40 {BASE}/album.tar.gz > {BASE}/roto.tar.gz")
+    check("roto.tar.gz")
+    ok("avisa de que está roto", find("No se ha podido hacer", wait=30))
+    check("cifrado.rar", "password")
+    ok("comprueba un RAR con contraseña", find("está bien", part=True, wait=30))
+    sh(f"rm -r {BASE}/album {BASE}/album.tar.gz {BASE}/roto.tar.gz")
+
+
 def patched(source, target):
     """DOCPDF con dos arreglos solo para la prueba: pide el complemento como lo ofrece Capacitor y se deja leer el archivo recibido."""
     import zipfile

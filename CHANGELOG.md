@@ -9,6 +9,10 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 - **Comprimir en partes** («.zip.001», «.7z.001»…) del tamaño que quieras, con el mismo formato que en DOCFiles de escritorio.
 - **Nivel de compresión:** sin comprimir, rápido, normal o máximo.
 - **Comprobar al terminar** que el comprimido se puede extraer (activado de entrada).
+- **Comprimir en TAR.GZ.**
+- **Los 7Z con contraseña ocultan también los nombres** de lo que llevan dentro.
+- **Abrir y extraer TAR.BZ2, TAR.XZ y TAR.ZST.**
+- **Comprobar un comprimido** que ya tienes, desde ⋮, sin extraerlo.
 - **Abrir y extraer comprimidos divididos** («.zip.001», «.7z.001», «.z01», «.r00» y «.part1.rar»), tocando cualquiera de sus partes. Si falta una, dice cuál.
 
 ### Correcciones de errores

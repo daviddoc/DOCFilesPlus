@@ -152,7 +152,7 @@ fun filesTests() {
         File(src, "azar.bin").writeBytes(data)
         File(src, "texto.txt").writeText("hola ".repeat(20_000))
         File(src, "vacio").writeText("")
-        for (kind in Archives.Kind.entries) for (key in listOf(null, "clave")) for (level in Archives.Level.entries) for (size in listOf(0L, 65_536L, 50_000_000L)) {
+        for (kind in listOf(Archives.Kind.ZIP, Archives.Kind.SEVEN)) for (key in listOf(null, "clave")) for (level in Archives.Level.entries) for (size in listOf(0L, 65_536L, 50_000_000L)) {
             val out = File(d, "o-$kind-$key-$level-$size").apply { mkdirs() }
             val target = File(out, "c.${kind.extension}")
             val made = Archives.create(kind, listOf(src), target, key, Watch(), level, size)
@@ -175,6 +175,47 @@ fun filesTests() {
         }
         d.deleteRecursively()
     }
+    test("7z con contraseña: tampoco se ven los nombres") {
+        val d = File.createTempFile("oculto", "").apply { delete(); mkdirs() }
+        val src = File(d, "secreta").apply { mkdirs() }
+        File(src, "nomina.txt").writeText("x".repeat(5000))
+        File(src, "vacio").writeText("")
+        val made = Archives.create(Archives.Kind.SEVEN, listOf(src), File(d, "o.7z"), "clave ñ", Watch()).single()
+        val names = String(made.readBytes(), Charsets.UTF_16LE) + String(made.readBytes().drop(1).toByteArray(), Charsets.UTF_16LE)
+        check("nomina" !in names && "secreta" !in names)
+        check(runCatching { Archives.list(made, null) }.exceptionOrNull() is BadPassword)
+        check(runCatching { Archives.list(made, "otra") }.exceptionOrNull() is BadPassword)
+        check(runCatching { Archives.test(made, "otra", Watch()) }.exceptionOrNull() is BadPassword)
+        check(Archives.list(made, "clave ñ").map { it.name }.sorted() == listOf("secreta", "secreta/nomina.txt", "secreta/vacio"))
+        Archives.test(made, "clave ñ", Watch())
+        File("/tmp/oculto.7z").writeBytes(made.readBytes())
+        d.deleteRecursively()
+    }
+    test("tar.gz, tar.bz2 y tar.xz: crear, comprobar, extraer y notar si está cortado") {
+        val d = File.createTempFile("tarx", "").apply { delete(); mkdirs() }
+        val src = File(d, "carpeta").apply { mkdirs() }
+        val data = ByteArray(200_000).also { java.util.Random(3).nextBytes(it) }
+        val long = "n".repeat(150) + "ñ.bin"
+        File(src, long).writeBytes(data)
+        fun good(file: File) {
+            Archives.test(file, null, Watch())
+            check(Archives.list(file, null).any { it.name.endsWith(long) }) { file.name }
+            val into = File(d, "x-${file.name}")
+            Archives.extract(file, into, null, Watch())
+            check(File(into, "carpeta/$long").readBytes().contentEquals(data)) { file.name }
+            val cut = File(d, "cortado-${file.name}").apply { writeBytes(file.readBytes().copyOf((file.length() / 2).toInt())) }
+            check(runCatching { Archives.test(cut, null, Watch()) }.isFailure) { "cortado ${file.name}" }
+        }
+        for (level in Archives.Level.entries) {
+            val name = "c-$level.${Archives.Kind.TARGZ.extensionFor(level)}"
+            good(Archives.create(Archives.Kind.TARGZ, listOf(src), File(d, name), null, Watch(), level, 1000).single())
+        }
+        val plain = File(d, "c-STORE.tar")
+        File(d, "c.tar.bz2").also { out -> org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream(out.outputStream()).use { it.write(plain.readBytes()) }; good(out) }
+        File(d, "c.tar.xz").also { out -> org.tukaani.xz.XZOutputStream(out.outputStream(), org.tukaani.xz.LZMA2Options(3)).use { it.write(plain.readBytes()) }; good(out) }
+        check(Archives.canExtract("a.tar.zst") && Archives.canExtract("a.tbz2") && Archives.baseName("a.tar.xz") == "a")
+        d.deleteRecursively()
+    }
     test("nombres de volúmenes") {
         check(Archives.first("a.7z.003") == "a.7z.001" && Archives.first("a.part07.rar") == "a.part01.rar" && Archives.first("a.r02") == "a.rar" && Archives.first("a.z02") == "a.zip")
         check(Archives.family("a.rar", listOf("a.r01", "a.rar", "a.r00", "b.r00", "a.txt")) == listOf("a.rar", "a.r00", "a.r01"))
@@ -187,7 +228,7 @@ fun filesTests() {
     }
     test("entrar en un comprimido y sacar solo un archivo") { d ->
         val src = File(d, "src"); File(src, "sub/hondo").mkdirs(); File(src, "sub/hondo/a.txt").writeText("aaa"); File(src, "b.txt").writeText("bbbb")
-        for (kind in Archives.Kind.entries) for (key in listOf(null, "clave")) {
+        for (kind in listOf(Archives.Kind.ZIP, Archives.Kind.SEVEN)) for (key in listOf(null, "clave")) {
             val zip = File(d, "$kind$key.${kind.extension}"); Archives.create(kind, src.listFiles()!!.toList(), zip, key, Watch())
             if (key != null) for (bad in listOf(null, "mala")) check(runCatching { Archives.list(zip, bad) }.exceptionOrNull() is BadPassword) { "$kind $bad" }
             var times = 0
@@ -257,7 +298,7 @@ fun filesTests() {
         val disk = LocalDisk("movil", "", d); val w = Watch().apply { cancel() }; File(d, "z").writeText("z")
         check(fails { disk.duplicate("z", false, "y", w) } is Cancelled && !File(d, "y").exists() && disk.list("").none { it.name.startsWith(LocalDisk.PART) })
     }
-    for (kind in Archives.Kind.entries) for (password in listOf(null, "cl@ve ñ")) test("${kind.extension} con contraseña=${password != null}") { d ->
+    for (kind in listOf(Archives.Kind.ZIP, Archives.Kind.SEVEN)) for (password in listOf(null, "cl@ve ñ")) test("${kind.extension} con contraseña=${password != null}") { d ->
         val s = sample(d); val one = File(d, "suelto.md").apply { writeText("uno") }; val z = File(d, "x.${kind.extension}")
         Archives.create(kind, listOf(s, one), z, password, Watch())
         val out = File(d, "out"); Archives.extract(z, out, password, Watch())

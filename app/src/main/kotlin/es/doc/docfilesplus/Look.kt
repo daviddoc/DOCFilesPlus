@@ -63,7 +63,9 @@ object Look {
     private fun solid(rgb: Int) = rgb or (0xFF shl 24)
 
     /** El dibujo de Breeze de cada tipo: `bz_` y este nombre. */
-    fun breeze(name: String) = TYPES[Paths.extension(name)] ?: "unknown"
+    fun breeze(name: String) = TYPES[Paths.extension(name)]
+        // Las partes «.001», «.r00», «.z01» son de un comprimido.
+        ?: Archives.volume(name)?.let { TYPES[Paths.extension(it.first.removeSuffix(".001"))] } ?: "unknown"
 
     private val TYPES: Map<String, String> = listOf(
         "word" to "doc docx docm dot dotx odt ott rtf",
@@ -93,7 +95,7 @@ object Look {
         "zip" to "zip jar",
         "sevenzip" to "7z",
         "rar" to "rar",
-        "tar" to "tar gz tgz bz2 tbz2 xz txz zst deb rpm",
+        "tar" to "tar gz tgz bz2 tbz2 tbz xz txz zst tzst deb rpm",
         "apk" to "apk apks xapk aab",
         "windows" to "exe msi dll",
         "disk" to "iso img dmg vhd vdi",
