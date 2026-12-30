@@ -2039,6 +2039,93 @@ def _():
     ok("borra al confirmar", until(lambda: os.listdir("/srv/ftp") == [], 40), str(os.listdir("/srv/ftp")))
 
 
+# Los casos en los que se podría perder algo: se provocan a mitad de la operación.
+def cut(name, target):
+    """Corta [name] en la carpeta abierta y lo pega en [target], de las pestañas e historial."""
+    tap(name, long=True)
+    tap("Cortar", long=True)
+    tap(target, last=True)
+
+
+def parts():
+    return [f for f in os.listdir("/srv/smb") if f.startswith("docfiles-parte")]
+
+
+@step("peligro-original-cambia")
+def _():
+    """Mientras se mueve una carpeta del servidor, otro equipo cambia un archivo ya copiado."""
+    subprocess.run("sudo rm -rf /srv/smb/cambia; sudo mkdir /srv/smb/cambia; sudo truncate -s 500M /srv/smb/cambia/z.bin; "
+                   "sudo chmod 777 /srv/smb/cambia; sudo chown -R prueba /srv/smb/cambia", shell=True, check=True)
+    hostwrite("/srv/smb/cambia/a.txt", "antes")
+    sh(f"rm -rf {BASE}/destino/*")
+    pruebas()
+    tap("destino")
+    server("MiSMB")
+    cut("cambia", "destino")
+    assert until(lambda: exists("destino/cambia/a.txt"), 60), "no llega a.txt"
+    ok("la copia grande sigue en marcha", not exists("destino/cambia/z.bin"))
+    hostwrite("/srv/smb/cambia/a.txt", "cambiado por otro equipo")
+    ok("acaba de mover", until(lambda: not os.path.exists("/srv/smb/cambia/z.bin"), 180))
+    ok("el original cambiado se queda en el servidor", host("/srv/smb/cambia/a.txt") == "cambiado por otro equipo", str(host("/srv/smb/cambia/a.txt")))
+    ok("y en el móvil está la copia de antes", read("destino/cambia/a.txt") == "antes", read("destino/cambia/a.txt"))
+    ok("lo dice", find("ha cambiado en", part=True, wait=20), str([x["text"] for x in nodes() if x["text"]]))
+    shot("peligro-original-cambia-aviso")
+    subprocess.run("sudo rm -rf /srv/smb/cambia", shell=True, check=True)
+    sh(f"rm -rf {BASE}/destino/*")
+
+
+def big(name):
+    sh(f"mkdir -p {BASE}/peligro; head -c 300000000 /dev/zero > {BASE}/peligro/{name}")
+    server("MiSMB")
+    pruebas()
+    tap("peligro")
+    cut(name, "MiSMB")
+    assert until(parts, 60), "no empieza la subida"
+
+
+@step("peligro-nombre-repetido")
+def _():
+    """Mientras sube, otro equipo crea un archivo con el mismo nombre."""
+    big("grande.bin")
+    hostwrite("/srv/smb/grande.bin", "del otro equipo")
+    ok("termina", until(lambda: not parts(), 180), str(os.listdir("/srv/smb")))
+    time.sleep(5)
+    ok("no pisa el que ha aparecido", os.path.getsize("/srv/smb/grande.bin") == 15, str(os.path.getsize("/srv/smb/grande.bin")))
+    ok("el original sigue en el móvil", exists("peligro/grande.bin"))
+    shot("peligro-nombre-repetido-aviso")
+    subprocess.run("sudo rm -f /srv/smb/grande.bin /srv/smb/docfiles-parte-*", shell=True, check=True)
+
+
+@step("peligro-subida-cortada")
+def _():
+    """El servidor desaparece a mitad de la subida."""
+    big("cortado.bin")
+    time.sleep(1)
+    subprocess.run(["sudo", "systemctl", "stop", "smbd"], check=True)
+    time.sleep(90)
+    left = os.listdir("/srv/smb")
+    print("tras el corte queda en el servidor:", [(f, os.path.getsize("/srv/smb/" + f)) for f in left], flush=True)
+    ok("no queda con su nombre definitivo", "cortado.bin" not in left, str(left))
+    ok("el original sigue en el móvil", sh(f"stat -c %s {BASE}/peligro/cortado.bin") == "300000000")
+    shot("peligro-subida-cortada-aviso")
+    subprocess.run(["sudo", "systemctl", "start", "smbd"], check=True)
+    subprocess.run("sudo rm -f /srv/smb/cortado.bin /srv/smb/docfiles-parte-*", shell=True, check=True)
+    sh(f"rm -rf {BASE}/peligro")
+
+
+@step("peligro-certificado")
+def _():
+    """El servidor FTP cifrado pasa a presentar otro certificado."""
+    server("MiFTP")
+    assert find("Ordenar", part=True), "no abre MiFTP"
+    subprocess.run("sudo openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=otro -keyout /etc/ssl/private/ftp.key "
+                   "-out /etc/ssl/certs/ftp.pem 2>/dev/null; sudo systemctl restart vsftpd", shell=True, check=True)
+    time.sleep(3)
+    server("MiFTP")
+    ok("no entra con otro certificado", find("ha cambiado, así que no se envía nada", part=True, wait=30), str([x["text"] for x in nodes() if x["text"]]))
+    shot("peligro-certificado-aviso")
+
+
 @step("servidor-apagado")
 def _():
     subprocess.run(["sudo", "systemctl", "stop", "vsftpd"], check=True)
