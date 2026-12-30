@@ -4,6 +4,8 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ## [Sin publicar]
 
+## [1.11.2] - 2026-12-30
+
 ### Correcciones de errores
 
 - Si borran desde otro equipo la carpeta que tienes abierta, al actualizar ya no se queda la lista antigua: sube a la primera carpeta que siga existiendo y lo dice.
