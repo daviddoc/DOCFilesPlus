@@ -113,6 +113,8 @@ Barra lateral → **OneDrive** → «Conectar». Se abre el navegador para inici
 
 @captura conexion: Añadir un servidor
 
+En SMB y FTP cada archivo que subes se vuelve a descargar para comprobar que ha llegado bien: gasta el doble de datos y tarda más, pero no se da nada por bueno sin verlo.
+
 Para carpetas compartidas de Windows o de un NAS se usa **SMB**. En FTP, si el servidor no cifra la conexión, la app te avisa antes de enviar la contraseña.
 
 ## Google Drive y kDrive

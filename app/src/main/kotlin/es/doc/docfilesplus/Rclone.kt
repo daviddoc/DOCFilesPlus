@@ -135,6 +135,8 @@ abstract class HashedDrive : Rclone(), Remote {
     /** Un documento de Google no tiene tamaño. */
     fun isConverted(path: String) = googleDocs && (state(fs, path)?.size ?: 0) < 0
 
+    fun isFile(path: String) = state(fs, path) != null
+
     override fun hash(file: File): String =
         state(file.parent!!, file.name)?.hash ?: throw EngineException("Falta la copia en el móvil")
 

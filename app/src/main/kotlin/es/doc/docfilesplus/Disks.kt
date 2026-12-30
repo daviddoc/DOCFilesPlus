@@ -16,12 +16,12 @@ open class CloudStore(override val id: String, override val label: String, priva
     override fun makeFolder(path: String) = drive.makeFolder(path)
     override fun duplicate(path: String, isDir: Boolean, to: String, watch: Watch) {
         watch.check()
-        free(to)
+        free(to, isDir)
         drive.duplicate(path, isDir, to)
     }
     override fun move(path: String, isDir: Boolean, to: String) {
         // Si solo cambian las mayúsculas, el que hay es él mismo.
-        if (!path.equals(to, ignoreCase = true)) free(to)
+        if (!path.equals(to, ignoreCase = true)) free(to, isDir)
         drive.move(path, isDir, to)
     }
 
@@ -29,8 +29,10 @@ open class CloudStore(override val id: String, override val label: String, priva
      * Las nubes escriben encima sin avisar, y en una tanda larga puede haber llegado algo desde otro aparato
      * después de mirar los nombres: se vuelve a mirar justo antes.
      */
-    private fun free(to: String) {
-        if (Paths.name(to).lowercase() in names(Paths.parent(to))) throw IOException("Ya existe «${Paths.name(to)}» en $label")
+    private fun free(to: String, isDir: Boolean = false) {
+        // De un archivo basta preguntar por él; una carpeta hay que buscarla en la que la contiene.
+        val taken = if (isDir) Paths.name(to).lowercase() in names(Paths.parent(to)) else drive.isFile(to)
+        if (taken) throw IOException("Ya existe «${Paths.name(to)}» en $label")
     }
     override fun remove(path: String, isDir: Boolean) = drive.remove(path, isDir)
 

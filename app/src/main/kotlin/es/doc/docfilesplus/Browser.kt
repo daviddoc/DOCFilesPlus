@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import java.io.File
+import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -333,12 +334,21 @@ object Browser {
     /** Lo que se ve: fijados primero y el resto, filtrado y en su orden. */
     fun visible(): List<RemoteItem> {
         found?.let { list -> return list.filter { it.path !in leaving } }
+        val source = lists[path]?.second.orEmpty()
+        // Se repinta muchas veces con la misma carpeta: solo se ordena cuando cambia algo de lo que manda.
+        val rest = listOf(Prefs.version, Prefs.showHidden, filter, leaving.toSet(), LocalDate.now())
+        sorted[path]?.takeIf { it.source === source && it.rest == rest }?.let { return it.result }
         val pins = Prefs.pins[path].orEmpty()
         val query = filter?.let(::Query)
-        val list = lists[path]?.second.orEmpty()
-            .filter { it.path !in leaving && (Prefs.showHidden || !it.name.startsWith(".")) && (query == null || query.matches(it)) }
-        return Days.order(list, Prefs.sortOf(path), Prefs.isAscending(path), Prefs.isGrouped(path), Prefs.foldersFirst, pins, foldersByName = Prefs.foldersByName)
+        val list = source.filter { it.path !in leaving && (Prefs.showHidden || !it.name.startsWith(".")) && (query == null || query.matches(it)) }
+        val result = Days.order(list, Prefs.sortOf(path), Prefs.isAscending(path), Prefs.isGrouped(path), Prefs.foldersFirst, pins, foldersByName = Prefs.foldersByName)
+        if (sorted.size > 3) sorted.clear()
+        sorted[path] = Sorted(source, rest, result)
+        return result
     }
+
+    private class Sorted(val source: List<RemoteItem>, val rest: List<Any?>, val result: List<RemoteItem>)
+    private val sorted = HashMap<String, Sorted>()
 
     fun isPinned(item: RemoteItem) = found == null && item.name in Prefs.pins[Paths.parent(item.path)].orEmpty()
 
@@ -452,6 +462,7 @@ object Browser {
         val results = ArrayList<RemoteItem>()
         val pending = AtomicInteger(1)
         var failed = 0
+        var painted = 0L
         found = emptyList()
         searching = true
         changed()
@@ -469,8 +480,12 @@ object Browser {
                     if (id != panel.searchId) return@post
                     if (result.isFailure) failed++
                     val hits = items.filter { query.matches(it, Paths.parent(it.path).removePrefix(origin)) }
-                    if (hits.isNotEmpty()) {
-                        results += hits
+                    results += hits
+                    // Con muchas carpetas contestando a la vez, se reordena como mucho cuatro veces por segundo.
+                    val now = System.currentTimeMillis()
+                    val due = last || results.size >= MAX_RESULTS || results.size > panel.found.orEmpty().size && now - painted > 250
+                    if (due) {
+                        painted = now
                         panel.found = Days.order(results, Prefs.sortOf(origin), Prefs.isAscending(origin), false, Prefs.foldersFirst, foldersByName = Prefs.foldersByName)
                     }
                     if (last || results.size >= MAX_RESULTS) {
@@ -479,7 +494,7 @@ object Browser {
                         if (results.size >= MAX_RESULTS) snack = Snack("Se muestran los primeros $MAX_RESULTS resultados", null)
                         if (failed > 0) snack = Snack("No se han podido leer $failed carpetas: puede faltar algo", null)
                     }
-                    if (hits.isNotEmpty() || !panel.searching) changed()
+                    if (due || !panel.searching) changed()
                 }
             }
         }
@@ -730,7 +745,10 @@ object Browser {
 
     private fun weigh(item: RemoteItem, watch: Watch): Long {
         watch.check()
-        return if (item.isDir) Disks.list(item.path).sumOf { weigh(it, watch) } else maxOf(item.size, 0)
+        if (!item.isDir) return maxOf(item.size, 0)
+        val inside = Disks.list(item.path)
+        if (Disks.isRemote(item.path)) watch.listed[item.path] = inside
+        return inside.sumOf { weigh(it, watch) }
     }
 
     /** Lo que ocupa lo que de verdad se va a copiar: ni lo que se omite ni, al combinar, lo que ya está. */

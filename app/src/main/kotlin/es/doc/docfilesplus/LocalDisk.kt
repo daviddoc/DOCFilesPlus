@@ -24,6 +24,9 @@ class Watch {
     /** Archivos subidos que no se han podido comprobar: al mover, el original no se quita. */
     val unverified = java.util.concurrent.CopyOnWriteArrayList<String>()
 
+    /** Carpetas remotas ya leídas al calcular el tamaño, para no pedirlas dos veces. Cada una vale una vez. */
+    val listed = java.util.concurrent.ConcurrentHashMap<String, List<RemoteItem>>()
+
     /** Originales que se han dejado en su sitio al mover, y por qué. */
     val kept = java.util.concurrent.CopyOnWriteArrayList<String>()
 
@@ -328,7 +331,9 @@ object Transfer {
         if (isDir) {
             to.makeFolder(target)
             created()
-            for (item in from.list(path)) {
+            // Al mover se lee siempre de nuevo: lo que no se copie podría irse con la carpeta.
+            val known = watch.listed.remove("${from.id}:$path")?.takeUnless { watch.moving }
+            for (item in known ?: from.list(path)) {
                 walk(from, Paths.raw(item.path), item.isDir, to, Paths.join(target, item.name), watch, copied) {}
             }
             return
