@@ -2076,6 +2076,7 @@ def _():
 
 def big(name):
     sh(f"mkdir -p {BASE}/peligro; head -c 300000000 /dev/zero > {BASE}/peligro/{name}")
+    subprocess.run(f"sudo rm -f /srv/smb/{name}", shell=True, check=True)
     server("MiSMB")
     pruebas()
     tap("peligro")
