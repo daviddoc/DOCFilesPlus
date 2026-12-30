@@ -1075,7 +1075,7 @@ object Browser {
     // ---------- comprimidos ----------
 
     /** Comprime lo seleccionado en la carpeta actual. */
-    fun compress(context: Context, name: String, kind: Archives.Kind, password: String?) {
+    fun compress(context: Context, name: String, kind: Archives.Kind, password: String?, level: Archives.Level, volume: Long, check: Boolean) {
         val items = selection?.items?.values?.toList() ?: return
         if (items.map { it.name.lowercase() }.toSet().size < items.size) {
             alert = "No se puede comprimir" to "Hay dos elementos con el mismo nombre en carpetas distintas."
@@ -1090,9 +1090,10 @@ object Browser {
             val temp = File(app.cacheDir, "temporal-${UUID.randomUUID()}")
             // En el dispositivo se crea ya en su carpeta, para no escribirlo dos veces.
             val here = Disks.of(folder).file(Paths.raw(folder))
-            val made = if (here != null) Parts.make(here) else File(temp, "hecho.${kind.extension}")
+            val work = if (here != null) Parts.make(here) else File(temp, "hecho")
             try {
-                row.total = items.sumOf { weigh(it, watch) * if (Disks.isRemote(it.path)) 2 else 1 }
+                val weight = items.sumOf { weigh(it, watch) }
+                row.total = weight * ((if (items.any { Disks.isRemote(it.path) }) 2 else 1) + (if (check) 1 else 0))
                 val sources = items.mapIndexed { i, item ->
                     Disks.of(item.path).file(Paths.raw(item.path)) ?: File(temp, "$i/${item.name}").also { file ->
                         clean(app, item.path)
@@ -1101,21 +1102,69 @@ object Browser {
                     }
                 }
                 temp.mkdirs()
-                Archives.create(kind, sources, made, password, watch)
+                if (!work.mkdirs()) throw EngineException("No se ha podido preparar el comprimido")
+                val made = Archives.create(kind, sources, File(work, "$name.${kind.extension}"), password, watch, level, volume)
+                if (check) Archives.test(made.first(), password, watch)
+                // Ni el nombre entero ni el de la primera parte pueden pisar nada.
                 val taken = Disks.names(folder)
-                val target = Paths.join(folder, Paths.free("$name.${kind.extension}", false) { it.lowercase() in taken })
-                if (here == null) {
-                    row.total = counted(watch) - row.from + made.length() * passes("${Disks.LOCAL}:", target)
-                    Transfer.store(made, Disks.of(folder), Paths.raw(target), watch)
-                } else if (!made.renameTo(File(here, Paths.name(target)))) {
-                    throw EngineException("No se ha podido crear «${Paths.name(target)}»")
+                val whole = Paths.free("$name.${kind.extension}", false) { it.lowercase() in taken || "${it.lowercase()}.001" in taken }
+                val names = if (made.size == 1) listOf(whole) else made.map { "$whole.${it.name.substringAfterLast('.')}" }
+                names.firstOrNull { it.lowercase() in taken }?.let { throw EngineException("Ya existe «$it» en la carpeta") }
+                val targets = names.map { Paths.join(folder, it) }
+                if (here == null) row.total = counted(watch) - row.from + made.sumOf { it.length() } * passes("${Disks.LOCAL}:", folder)
+                var placed = 0
+                try {
+                    for ((file, target) in made.zip(targets)) {
+                        if (here == null) {
+                            Transfer.store(file, Disks.of(folder), Paths.raw(target), watch)
+                        } else if (!file.renameTo(File(here, Paths.name(target)))) {
+                            throw EngineException("No se ha podido crear «${Paths.name(target)}»")
+                        }
+                        placed++
+                    }
+                } finally {
+                    // Con solo algunas partes no sirve: se quitan las que ya estaban.
+                    if (placed < targets.size) targets.take(placed).forEach { runCatching { Disks.of(folder).remove(Paths.raw(it), false) } }
                 }
-                target
+                targets
             } finally {
-                Parts.drop(made)
+                Parts.drop(work)
                 temp.deleteRecursively()
             }
-        }) { target -> made(app, folder, target, false, "Creado") }
+        }) { targets ->
+            if (targets.size == 1) made(app, folder, targets[0], false, "Creado") else madeParts(app, folder, targets)
+        }
+    }
+
+    private fun madeParts(context: Context, folder: String, targets: List<String>) {
+        refresh(listOf(folder))
+        val back = { undo(context, targets.map { Done(RemoteItem(Paths.name(it), it, false, 0, ""), it) }, false) }
+        val text = "Creadas ${targets.size} partes de «${Paths.name(targets[0]).substringBeforeLast('.')}»"
+        snack = if (Disks.hasTrash(targets[0])) undoable(text, back) else Snack(text, back)
+    }
+
+    /**
+     * El archivo por el que se abre un comprimido. Si está en el dispositivo, él mismo; si no, lo trae a [dir].
+     * De uno dividido trae todas las partes, que tienen que estar juntas.
+     */
+    private fun archiveFile(context: Context, item: RemoteItem, dir: File, watch: Watch, size: (Long) -> Unit = {}): File {
+        val disk = Disks.of(item.path)
+        var parts = listOf(item)
+        // Un «.rar» o un «.zip» pueden ser el principio o el final de un juego: solo se sabe mirando la carpeta.
+        if (Archives.volume(item.name) != null || Paths.extension(item.name) in setOf("rar", "zip")) {
+            val folder = Disks.folderOf(item.path)
+            val there = runCatching { Disks.list(folder).filter { !it.isDir }.associateBy { it.name } }.getOrNull()
+            if (there != null && item.name in there) parts = Archives.family(item.name, there.keys).map(there::getValue)
+        }
+        disk.file(Paths.raw(parts[0].path))?.let { return it }
+        dir.mkdirs()
+        size(parts.sumOf { maxOf(it.size, 0) })
+        for (part in parts) {
+            watch.check()
+            clean(context, part.path)
+            disk.fetch(Paths.raw(part.path), File(dir, part.name), watch)
+        }
+        return File(dir, parts[0].name)
     }
 
     /** Entra en un comprimido como si fuera una carpeta. */
@@ -1128,12 +1177,7 @@ object Browser {
             val id = Disks.ARCHIVE + UUID.randomUUID().toString().take(8)
             val work = File(app.cacheDir, "temporal-$id")
             try {
-                val disk = Disks.of(item.path)
-                val archive = disk.file(Paths.raw(item.path)) ?: File(work, item.name).also {
-                    work.mkdirs()
-                    clean(app, item.path)
-                    disk.fetch(Paths.raw(item.path), it, watch)
-                }
+                val archive = archiveFile(app, item, work, watch)
                 val rar = Archives.isRar(archive)
                 val entries = if (rar) Engine.listRar(archive, password) else Archives.list(archive, password, watch)
                 ArchiveDisk(id, item, archive, password, work, entries) { into, w ->
@@ -1316,17 +1360,12 @@ object Browser {
     private fun unpack(app: Context, item: RemoteItem, row: Moving, password: String?, watch: Watch): Out? {
         val folder = row.to
         val disk = Disks.of(folder)
-        val source = Disks.of(item.path)
         val temp = File(app.cacheDir, "temporal-${UUID.randomUUID()}").apply { mkdirs() }
         // En el dispositivo se extrae en la misma carpeta, para no copiarlo dos veces.
         val out = disk.file(Paths.raw(folder))?.let { Parts.make(it) } ?: File(temp, "salida")
         return try {
-            val archive = source.file(Paths.raw(item.path)) ?: File(temp, item.name).also {
-                clean(app, item.path)
-                row.total = maxOf(item.size, 0)
-                source.fetch(Paths.raw(item.path), it, watch)
-            }
-            val rar = Paths.extension(item.name) == "rar"
+            val archive = archiveFile(app, item, temp, watch) { row.total = it }
+            val rar = Archives.isRar(archive)
             val inflated = if (rar) Engine.rarSize(archive, password) else Archives.size(archive, password)
             row.total = if (inflated <= 0) 0 else counted(watch) - row.from + inflated * (1 + if (disk.file(Paths.raw(folder)) != null) 0 else passes("${Disks.LOCAL}:", folder))
             try {

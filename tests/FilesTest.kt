@@ -145,6 +145,46 @@ fun filesTests() {
         m("[[Nota|alias]] #-ESGUEV·sem· ==ya== [w](http://x)", "<p><span class=\"link\">alias</span> <span class=\"tag\">#-ESGUEV·sem·</span> <mark>ya</mark> <span class=\"link\">w</span></p>")
         m("cuesta \\$5 y \\\\", "<p>cuesta \\$5 y \\</p>")
     }
+    test("comprimir en volúmenes, con cada nivel, comprobar y volver a sacar") {
+        val d = File.createTempFile("vol", "").apply { delete(); mkdirs() }
+        val src = File(d, "src/carpeta").apply { mkdirs() }
+        val data = ByteArray(300_000).also { java.util.Random(7).nextBytes(it) }
+        File(src, "azar.bin").writeBytes(data)
+        File(src, "texto.txt").writeText("hola ".repeat(20_000))
+        File(src, "vacio").writeText("")
+        for (kind in Archives.Kind.entries) for (key in listOf(null, "clave")) for (level in Archives.Level.entries) for (size in listOf(0L, 65_536L, 50_000_000L)) {
+            val out = File(d, "o-$kind-$key-$level-$size").apply { mkdirs() }
+            val target = File(out, "c.${kind.extension}")
+            val made = Archives.create(kind, listOf(src), target, key, Watch(), level, size)
+            val what = "$kind $key $level $size"
+            if (size == 65_536L) check(made.size > 1 && made[0].name == "c.${kind.extension}.001" && made.all { it.length() <= size }) { "$what ${made.map { it.name }}" }
+            else check(made == listOf(target)) { "$what ${made.map { it.name }}" }
+            Archives.test(made[0], key, Watch())
+            check(Archives.list(made[0], key).any { it.name.endsWith("azar.bin") }) { what }
+            val into = File(out, "x")
+            Archives.extract(made[0], into, key, Watch())
+            check(File(into, "carpeta/azar.bin").readBytes().contentEquals(data) && File(into, "carpeta/texto.txt").length() == 100_000L && File(into, "carpeta/vacio").length() == 0L) { what }
+            check(Archives.size(made[0], key) == 400_000L) { what }
+            if (key != null) check(runCatching { Archives.test(made[0], "mala", Watch()) }.isFailure) { what }
+            if (made.size > 1) {
+                made[1].delete()
+                check(runCatching { Archives.test(made[0], key, Watch()) }.isFailure) { "$what sin un volumen" }
+                check(runCatching { Archives.family(made[0].name, out.list()!!.toList()) }.exceptionOrNull()?.message?.contains(".002") == true || made.size == 2) { what }
+            }
+            out.deleteRecursively()
+        }
+        d.deleteRecursively()
+    }
+    test("nombres de volúmenes") {
+        check(Archives.first("a.7z.003") == "a.7z.001" && Archives.first("a.part07.rar") == "a.part01.rar" && Archives.first("a.r02") == "a.rar" && Archives.first("a.z02") == "a.zip")
+        check(Archives.family("a.rar", listOf("a.r01", "a.rar", "a.r00", "b.r00", "a.txt")) == listOf("a.rar", "a.r00", "a.r01"))
+        check(Archives.family("a.zip", listOf("a.z01", "a.zip", "a.z02")) == listOf("a.zip", "a.z01", "a.z02"))
+        check(Archives.family("x.part2.rar", listOf("x.part2.rar", "x.part1.rar")) == listOf("x.part1.rar", "x.part2.rar"))
+        check(runCatching { Archives.family("a.zip.001", listOf("a.zip.001", "a.zip.003")) }.exceptionOrNull()?.message == "Falta el volumen «a.zip.002»")
+        check(runCatching { Archives.family("a.part2.rar", listOf("a.part2.rar")) }.isFailure)
+        check(Archives.baseName("copia.7z.001") == "copia" && Archives.baseName("copia.part1.rar") == "copia" && Archives.baseName("copia.tar.gz") == "copia")
+        check(Archives.canExtract("a.zip.001") && Archives.canExtract("a.7z.002") && !Archives.canExtract("a.001") && !Archives.canExtract("a.txt.001"))
+    }
     test("entrar en un comprimido y sacar solo un archivo") { d ->
         val src = File(d, "src"); File(src, "sub/hondo").mkdirs(); File(src, "sub/hondo/a.txt").writeText("aaa"); File(src, "b.txt").writeText("bbbb")
         for (kind in Archives.Kind.entries) for (key in listOf(null, "clave")) {

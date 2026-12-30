@@ -259,6 +259,38 @@ def _():
     ok("extrae el 7Z", until(lambda: exists("dos.md")) and read("dos.md") == "contenido dos")
 
 
+@step("partes")
+def _():
+    sh(f"mkdir -p {BASE}/troceado; head -c 2500000 /dev/urandom > {BASE}/troceado/datos.bin")
+    total = sh(f"md5sum {BASE}/troceado/datos.bin").split()[0]
+    pruebas()
+    tap("troceado", long=True)
+    tap("Más opciones", last=True)
+    tap("Comprimir…")
+    tap("Normal")
+    tap("Máximo")
+    tap("En un solo archivo")
+    tap("Otro tamaño…")
+    tap("Tamaño de cada parte, en MB")
+    write("1")
+    close_keyboard()
+    shot("dialogo-partes")
+    tap("Comprimir", last=True)
+    ok("crea las tres partes", until(lambda: exists("troceado.zip.003"), 40), sh(f"ls {BASE}"))
+    ok("ninguna pasa de 1 MB", sh(f"stat -c %s {BASE}/troceado.zip.001") == "1048576", sh(f"ls -l {BASE}"))
+    ok("sin restos", until(lambda: not sh(f"find {BASE} -name '.docfiles-parte*'"), 10))
+    for n in (1, 2, 3):
+        adb("pull", f"{BASE}/troceado.zip.00{n}", f"/tmp/troceado.zip.00{n}")
+    sh(f"rm -r {BASE}/troceado")
+    pruebas()
+    tap("troceado.zip.002")
+    ok("entra tocando cualquier parte", find("Extraer todo", wait=20))
+    tap("Extraer todo")
+    ok("extrae de las partes", until(lambda: exists("troceado/datos.bin"), 40), sh(f"ls {BASE}"))
+    ok("contenido intacto", sh(f"md5sum {BASE}/troceado/datos.bin").split()[0] == total)
+    sh(f"rm -r {BASE}/troceado {BASE}/troceado.zip.*")
+
+
 @step("rar")
 def _():
     pruebas()
@@ -1661,6 +1693,23 @@ def server(name):
     home()
     tap("Barra lateral")
     tap(name, last=True)
+
+
+@step("partes-en-servidor")
+def _():
+    for n in (1, 2, 3):
+        subprocess.run(["sudo", "install", "-o", "prueba", f"/tmp/troceado.zip.00{n}", "/srv/smb/"], check=True)
+    server("MiSMB")
+    tap("troceado.zip.001")
+    ok("abre las partes guardadas en el servidor", find("Extraer todo", wait=60))
+    tap("Extraer todo")
+    ok("las extrae en el servidor", until(lambda: os.path.exists("/srv/smb/troceado/datos.bin") and os.path.getsize("/srv/smb/troceado/datos.bin") == 2500000, 90), str(os.listdir("/srv/smb")))
+    subprocess.run("sudo rm -r /srv/smb/troceado /srv/smb/troceado.zip.002", shell=True, check=True)
+    server("MiSMB")
+    tap("troceado.zip.001")
+    ok("si falta una parte, dice cuál", find("troceado.zip.002", part=True, wait=30))
+    shot("falta-una-parte")
+    subprocess.run("sudo rm /srv/smb/troceado.zip.*", shell=True, check=True)
 
 
 @step("smb-editar")

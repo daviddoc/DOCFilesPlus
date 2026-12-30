@@ -174,7 +174,8 @@ fun appTests() {
         check(of("a.zip", "nota.md").isEmpty() && of("nota.md").isEmpty() && of().isEmpty())
         check(of("x.part2.rar", "x.part1.rar", "x.part10.rar", "y.zip") == listOf("x.part1.rar", "y.zip"))
         check(of("uno/x.part1.rar", "dos/x.part2.rar") == listOf("uno/x.part1.rar", "dos/x.part2.rar"))
-        check(of("v.rar", "v.r00", "v.r01") == listOf("v.rar") && of("v.r00").isEmpty() && of("w.rar", "v.r00").isEmpty())
+        check(of("v.rar", "v.r00", "v.r01") == listOf("v.rar") && of("v.r00") == listOf("v.r00") && of("w.rar", "v.r00") == listOf("w.rar", "v.r00"))
+        check(of("c.zip.002", "c.zip.001", "d.7z.001") == listOf("c.zip.001", "d.7z.001"))
         check(Archives.toExtract(listOf(RemoteItem("carpeta.zip", "movil:carpeta.zip", true, 0, ""))).isEmpty())
     }
     test("recibir: nombres que da otra app") {

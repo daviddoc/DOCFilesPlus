@@ -13,11 +13,17 @@ import org.apache.commons.compress.archivers.sevenz.SevenZMethodConfiguration
 import org.apache.commons.compress.archivers.sevenz.SevenZOutputFile
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.utils.MultiReadOnlySeekableByteChannel
 import org.tukaani.xz.LZMA2Options
+import net.lingala.zip4j.model.enums.CompressionLevel
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.channels.Channels
+import java.nio.channels.SeekableByteChannel
 import java.nio.file.Files
 import java.util.zip.GZIPInputStream
 
@@ -29,35 +35,88 @@ object Archives {
 
     private val tars = listOf(".tar", ".tar.gz", ".tgz")
 
-    fun canExtract(name: String) = Paths.extension(name) in setOf("zip", "7z", "rar") || isTar(name)
+    enum class Level(val label: String) { STORE("Sin comprimir"), FAST("Rápido"), NORMAL("Normal"), MAX("Máximo") }
 
-    private val PART = Regex("(.*)\\.part(\\d+)\\.rar", RegexOption.IGNORE_CASE)
-    private val OLD_PART = Regex("(.*)\\.r\\d\\d", RegexOption.IGNORE_CASE)
+    /** Más no caben en «.001». */
+    const val MOST = 999
 
-    /** Los comprimidos de [items], o nada si hay algo que no lo es. De un RAR en varias partes, solo la primera: las demás las busca él. */
+    fun canExtract(name: String) = Paths.extension(name) in setOf("zip", "7z", "rar") || isTar(name) || volume(name) != null
+
+    /** Una parte de un comprimido dividido. [first] es el archivo por el que se abre y [of] el nombre de la parte número n. */
+    class Volume(val first: String, val number: Int, val of: (Int) -> String)
+
+    private val NUMBERED = Regex("(.*\\.(?:7z|zip))\\.(\\d{3,5})", RegexOption.IGNORE_CASE)
+    private val PART = Regex("(.*\\.part)(\\d{1,5})(\\.rar)", RegexOption.IGNORE_CASE)
+    private val LETTER = Regex("(.*)\\.([rz])(\\d\\d)", RegexOption.IGNORE_CASE)
+
+    /** Por el nombre: «x.7z.002», «x.zip.002», «x.part2.rar», «x.r00» o «x.z01». Los «x.rar» y «x.zip» de un juego no se distinguen de los enteros. */
+    fun volume(name: String): Volume? {
+        NUMBERED.matchEntire(name)?.let { m ->
+            val (base, digits) = m.destructured
+            val of = { k: Int -> "$base.${k.toString().padStart(digits.length, '0')}" }
+            return Volume(of(1), digits.toInt().takeIf { it > 0 } ?: return null, of)
+        }
+        PART.matchEntire(name)?.let { m ->
+            val (head, digits, tail) = m.destructured
+            val of = { k: Int -> head + k.toString().padStart(digits.length, '0') + tail }
+            return Volume(of(1), digits.toInt().takeIf { it > 0 } ?: return null, of)
+        }
+        val m = LETTER.matchEntire(name) ?: return null
+        val (base, letter, digits) = m.destructured
+        val up = letter[0].isUpperCase()
+        // «x.r00» va detrás de «x.rar»; «x.z01» va delante de «x.zip».
+        if (letter.equals("r", true)) {
+            val main = "$base.${if (up) "RAR" else "rar"}"
+            return Volume(main, digits.toInt() + 2) { k -> if (k == 1) main else "$base.$letter${(k - 2).toString().padStart(2, '0')}" }
+        }
+        val number = digits.toInt().takeIf { it > 0 } ?: return null
+        return Volume("$base.${if (up) "ZIP" else "zip"}", number) { k -> "$base.$letter${k.toString().padStart(2, '0')}" }
+    }
+
+    /** El nombre por el que se abre el juego de [name]. */
+    fun first(name: String) = volume(name)?.first ?: name
+
+    /** Lo que tienen en común las partes de un juego. En «.part1» y «.part10» sin ceros, el primer nombre no basta. */
+    private fun set(name: String) = (PART.matchEntire(name)?.let { it.groupValues[1] + "*" + it.groupValues[3] } ?: first(name)).lowercase()
+
+    /**
+     * Los archivos de [names] que forman el juego de [name], empezando por el que se abre. Si se sabe que falta
+     * alguno, lo dice. Del último no se puede saber por el nombre: eso lo nota quien lo lee.
+     */
+    fun family(name: String, names: Collection<String>): List<String> {
+        val first = first(name)
+        val there = names.associateBy { it.lowercase() }
+        val parts = names.filter { set(it) == set(name) }.mapNotNull { n -> volume(n)?.let { n to it } }.sortedBy { it.second.number }
+        val start = there[first.lowercase()]
+            ?: parts.firstOrNull { PART.matches(it.first) && it.second.number == 1 }?.first
+            ?: throw IOException("Falta el volumen «$first»")
+        val top = parts.lastOrNull()?.second ?: return listOf(start)
+        // En los «.r00», el «.rar» es la primera parte y no está entre las demás.
+        val numbers = parts.map { it.second.number }.toMutableSet()
+        if (LETTER.matchEntire(parts.last().first)?.groupValues?.get(2).equals("r", true)) numbers += 1
+        for (k in 1..top.number) if (k !in numbers) throw IOException("Falta el volumen «${top.of(k)}»")
+        return (listOf(start) + parts.map { it.first }).distinct()
+    }
+
+    /** Los comprimidos de [items], o nada si hay algo que no lo es. De un juego de volúmenes, uno solo. */
     fun toExtract(items: List<RemoteItem>): List<RemoteItem> {
-        fun part(item: RemoteItem) = PART.matchEntire(item.name)
-        val old = items.filter { item ->
-            val base = OLD_PART.matchEntire(item.name)?.groupValues?.get(1)
-            base != null && items.any { it.name.equals("$base.rar", true) && Paths.parent(it.path) == Paths.parent(item.path) }
-        }.toSet()
-        val rest = items - old
-        if (rest.any { it.isDir || !canExtract(it.name) }) return emptyList()
-        return rest.filter { item ->
-            val mine = part(item) ?: return@filter true
-            rest.none { other ->
-                val its = part(other)
-                its != null && its.groupValues[1].equals(mine.groupValues[1], true) && Paths.parent(other.path) == Paths.parent(item.path) &&
-                    its.groupValues[2].toInt() < mine.groupValues[2].toInt()
-            }
+        if (items.any { it.isDir || !canExtract(it.name) }) return emptyList()
+        return items.groupBy { Paths.parent(it.path) to set(it.name) }.values.map { group ->
+            group.minByOrNull { volume(it.name)?.number ?: if (it.name.equals(first(it.name), true)) 0 else 1 }!!
         }
     }
 
     fun isTar(name: String) = tars.any { name.length > it.length && name.endsWith(it, true) }
 
     /** El nombre sin lo que dice que es un comprimido: «copia.tar.gz» se queda en «copia». */
-    fun baseName(name: String) =
-        tars.filter { name.length > it.length && name.endsWith(it, true) }.maxByOrNull { it.length }?.let { name.dropLast(it.length) } ?: name.substringBeforeLast('.')
+    fun baseName(name: String): String {
+        var base = first(name)
+        if (NUMBERED.matches(base)) base = base.substringBeforeLast('.')
+        base = tars.filter { base.length > it.length && base.endsWith(it, true) }.maxByOrNull { it.length }?.let { base.dropLast(it.length) } ?: base.substringBeforeLast('.')
+        return PART_END.replace(base, "")
+    }
+
+    private val PART_END = Regex("(?<=.)\\.part\\d+$", RegexOption.IGNORE_CASE)
 
     /** Un nombre que otra app no pueda usar para salirse de su carpeta, con la terminación de su tipo si no la trae. */
     fun nameFor(said: String, type: String?): String {
@@ -79,6 +138,20 @@ object Archives {
     fun isRar(file: File) = Paths.extension(file.name) == "rar"
     fun is7z(file: File) = !isRar(file) && !isTar(file.name) && (Paths.extension(file.name) == "7z" || startsAs7z(file))
 
+    /** Abre un 7Z, entero o dividido en «.001», «.002»… */
+    private fun openSeven(archive: File, password: String?): SevenZFile {
+        val builder = SevenZFile.builder().setMaxMemoryLimitKb(192 * 1024)
+        val volume = volume(archive.name)
+        if (volume == null) {
+            builder.setFile(archive)
+        } else {
+            val parts = generateSequence(1) { it + 1 }.map { File(archive.parentFile, volume.of(it)) }.takeWhile { it.isFile }.toList()
+            builder.setSeekableByteChannel(MultiReadOnlySeekableByteChannel.forFiles(*parts.toTypedArray()))
+        }
+        if (password != null) builder.setPassword(password)
+        return builder.get()
+    }
+
     /** Lo que hay en un ZIP o un 7Z, sin extraerlo. Lanza [BadPassword] si falta la contraseña o es otra. */
     fun list(archive: File, password: String?, watch: Watch = Watch()): List<Entry> {
         if (isTar(archive.name)) {
@@ -90,9 +163,7 @@ object Archives {
             return found
         }
         if (is7z(archive)) return try {
-            val builder = SevenZFile.builder().setMaxMemoryLimitKb(192 * 1024).also { it.setFile(archive) }
-            if (password != null) builder.setPassword(password)
-            builder.get().use { seven ->
+            openSeven(archive, password).use { seven ->
                 val entries = seven.entries.filter { !it.isAntiItem && !it.name.isNullOrEmpty() }
                 // Leer un poco del primero es la forma de saber si la contraseña vale.
                 generateSequence { seven.nextEntry }.firstOrNull { !it.isDirectory && it.hasStream() }?.let { seven.read(ByteArray(16)) }
@@ -102,7 +173,7 @@ object Archives {
             throw BadPassword()
         } catch (e: Exception) {
             if (password != null) throw BadPassword()
-            throw IOException("El archivo está dañado o no se admite", e)
+            throw damaged(archive, e)
         }
         return open(archive, password) { zip ->
             val headers = zip.fileHeaders
@@ -113,6 +184,9 @@ object Archives {
             headers.filter { !isLink(it.externalFileAttributes) }.map { Entry(it.fileName, it.isDirectory, it.uncompressedSize, it.lastModifiedTimeEpoch) }
         }
     }
+
+    private fun damaged(archive: File, cause: Exception) =
+        IOException("El archivo está dañado o no se admite" + if (volume(archive.name) != null) ", o le falta alguna parte" else "", cause)
 
     private fun gzipped(file: File) = file.inputStream().use { it.read() == 0x1F && it.read() == 0x8B }
 
@@ -187,8 +261,11 @@ object Archives {
             }
         }
 
-    /** Crea [target], que no debe existir. Si falla, no deja nada. */
-    fun create(kind: Kind, sources: List<File>, target: File, password: String?, watch: Watch) {
+    /**
+     * Crea [target], que no debe existir. Con [volume], en partes de ese tamaño: «x.zip.001», «x.zip.002»…; si
+     * cabe en una sola, queda como [target]. Devuelve lo que ha creado. Si falla, no deja nada.
+     */
+    fun create(kind: Kind, sources: List<File>, target: File, password: String?, watch: Watch, level: Level = Level.NORMAL, volume: Long = 0): List<File> {
         val files = sources.flatMap { source ->
             val base = source.parentFile!!
             source.walkTopDown()
@@ -197,45 +274,119 @@ object Archives {
                 .filter { !Files.isSymbolicLink(it.toPath()) }
                 .map { it to it.relativeTo(base).invariantSeparatorsPath }.toList()
         }
+        val out = Split(target, volume)
         var complete = false
         try {
-            if (kind == Kind.ZIP) zip(files, target, password, watch) else seven(files, target, password, watch)
+            out.use { if (kind == Kind.ZIP) zip(files, it, password, watch, level) else seven(files, it, password, watch, level) }
             complete = true
         } finally {
-            if (!complete) target.delete()
+            if (!complete) out.made.forEach { it.delete() }
+        }
+        val only = out.made.singleOrNull()
+        if (only == null || only == target) return out.made
+        if (!only.renameTo(target)) {
+            only.delete()
+            throw IOException("No se ha podido crear «${target.name}»")
+        }
+        return listOf(target)
+    }
+
+    /** La salida, entera o partida. Se puede volver atrás: el 7Z escribe al final lo que va al principio. */
+    private class Split(private val target: File, private val size: Long) : SeekableByteChannel {
+        val made = ArrayList<File>()
+        private var open: RandomAccessFile? = null
+        private var at = -1
+        private var position = 0L
+        private var length = 0L
+        private var closed = false
+
+        private fun part(n: Int): RandomAccessFile {
+            if (n == at) return open!!
+            open?.close()
+            while (made.size <= n) {
+                if (made.size >= MOST) throw IOException("Salen más de $MOST volúmenes: elige un tamaño mayor")
+                val file = if (size > 0) File(target.parentFile, "${target.name}.${(made.size + 1).toString().padStart(3, '0')}") else target
+                if (!file.createNewFile()) throw IOException("Ya existe «${file.name}»")
+                made += file
+            }
+            at = n
+            return RandomAccessFile(made[n], "rw").also { open = it }
+        }
+
+        override fun write(src: ByteBuffer): Int {
+            val total = src.remaining()
+            while (src.hasRemaining()) {
+                val n = if (size > 0) (position / size).toInt() else 0
+                val inside = if (size > 0) position % size else position
+                val room = if (size > 0) minOf(src.remaining().toLong(), size - inside).toInt() else src.remaining()
+                val file = part(n)
+                file.seek(inside)
+                val piece = src.duplicate().apply { limit(position() + room) }
+                while (piece.hasRemaining()) file.channel.write(piece)
+                src.position(src.position() + room)
+                position += room
+                length = maxOf(length, position)
+            }
+            return total
+        }
+
+        override fun read(dst: ByteBuffer) = throw UnsupportedOperationException()
+        override fun truncate(size: Long) = throw UnsupportedOperationException()
+        override fun position() = position
+        override fun position(newPosition: Long) = apply { position = newPosition }
+        override fun size() = length
+        override fun isOpen() = !closed
+        override fun close() {
+            open?.close()
+            open = null
+            at = -1
+            closed = true
         }
     }
 
-    private fun zip(files: List<Pair<File, String>>, target: File, password: String?, watch: Watch) {
-        FileOutputStream(target).use { file ->
-            val out = if (password == null) ZipOutputStream(file) else ZipOutputStream(file, password.toCharArray())
-            out.use {
-                for ((source, name) in files) {
-                    watch.check()
-                    val p = ZipParameters().apply {
-                        fileNameInZip = if (source.isDirectory) "$name/" else name
-                        lastModifiedFileTime = source.lastModified()
-                        if (source.isDirectory) {
-                            compressionMethod = CompressionMethod.STORE
-                        } else if (password != null) {
-                            isEncryptFiles = true
-                            encryptionMethod = EncryptionMethod.AES
-                            aesKeyStrength = AesKeyStrength.KEY_STRENGTH_256
-                        }
+    private fun zip(files: List<Pair<File, String>>, target: Split, password: String?, watch: Watch, level: Level) {
+        val file = Channels.newOutputStream(target).buffered(256 * 1024)
+        val out = if (password == null) ZipOutputStream(file) else ZipOutputStream(file, password.toCharArray())
+        out.use {
+            for ((source, name) in files) {
+                watch.check()
+                val p = ZipParameters().apply {
+                    fileNameInZip = if (source.isDirectory) "$name/" else name
+                    lastModifiedFileTime = source.lastModified()
+                    if (source.isDirectory || level == Level.STORE) {
+                        compressionMethod = CompressionMethod.STORE
+                        // Sin comprimir, el ZIP pide saber el tamaño de antemano.
+                        entrySize = if (source.isDirectory) 0 else source.length()
                     }
-                    it.putNextEntry(p)
-                    if (!source.isDirectory) source.inputStream().use { input -> pump(input, watch) { b, n -> it.write(b, 0, n) } }
-                    it.closeEntry()
+                    compressionLevel = when (level) {
+                        Level.FAST -> CompressionLevel.FASTEST
+                        Level.MAX -> CompressionLevel.MAXIMUM
+                        else -> CompressionLevel.NORMAL
+                    }
+                    if (!source.isDirectory && password != null) {
+                        isEncryptFiles = true
+                        encryptionMethod = EncryptionMethod.AES
+                        aesKeyStrength = AesKeyStrength.KEY_STRENGTH_256
+                    }
                 }
+                it.putNextEntry(p)
+                if (!source.isDirectory) source.inputStream().use { input -> pump(input, watch) { b, n -> it.write(b, 0, n) } }
+                it.closeEntry()
             }
         }
     }
 
-    private fun seven(files: List<Pair<File, String>>, target: File, password: String?, watch: Watch) {
+    private fun seven(files: List<Pair<File, String>>, target: Split, password: String?, watch: Watch, level: Level) {
         val out = if (password == null) SevenZOutputFile(target) else SevenZOutputFile(target, password.toCharArray())
         out.use {
-            // Nivel moderado: el más alto pide más memoria de la que da un móvil.
-            it.setContentMethods(listOf(SevenZMethodConfiguration(SevenZMethod.LZMA2, LZMA2Options(4))))
+            // El máximo se queda en 6: más pide más memoria de la que da un móvil.
+            val method = when (level) {
+                Level.STORE -> SevenZMethodConfiguration(SevenZMethod.COPY)
+                Level.FAST -> SevenZMethodConfiguration(SevenZMethod.LZMA2, LZMA2Options(1))
+                Level.NORMAL -> SevenZMethodConfiguration(SevenZMethod.LZMA2, LZMA2Options(4))
+                Level.MAX -> SevenZMethodConfiguration(SevenZMethod.LZMA2, LZMA2Options(6))
+            }
+            it.setContentMethods(listOf(method))
             for ((source, name) in files) {
                 watch.check()
                 it.putArchiveEntry(it.createArchiveEntry(source, name))
@@ -245,21 +396,56 @@ object Archives {
         }
     }
 
+    /** Lee enteros todos los archivos de un ZIP o un 7Z sin escribir nada: falla si alguno no sale bien. [first] es el archivo que se abre. */
+    fun test(first: File, password: String?, watch: Watch) {
+        val buffer = ByteArray(128 * 1024)
+        fun drain(name: String, size: Long, read: (ByteArray) -> Int) {
+            var got = 0L
+            while (true) {
+                val n = read(buffer)
+                if (n < 0) break
+                got += n
+                watch.step(n.toLong())
+            }
+            if (got != size) throw IOException("«$name» no saldría entero")
+        }
+        try {
+            if (is7z(first)) {
+                openSeven(first, password).use { seven ->
+                    while (true) {
+                        watch.check()
+                        val entry = seven.nextEntry ?: break
+                        if (!entry.isDirectory) drain(entry.name, entry.size) { if (entry.hasStream()) seven.read(it) else -1 }
+                    }
+                }
+            } else {
+                open(first, password) { zip ->
+                    for (header in zip.fileHeaders) {
+                        watch.check()
+                        if (!header.isDirectory) zip.getInputStream(header).use { input -> drain(header.fileName, header.uncompressedSize, input::read) }
+                    }
+                }
+            }
+        } catch (e: Cancelled) {
+            throw e
+        } catch (e: Exception) {
+            throw IOException("La comprobación ha fallado: ${e.message}", e)
+        }
+    }
+
     /** Extrae en [into], que debe estar vacía. Lanza [BadPassword] si falta la contraseña o es otra. */
     fun extract(archive: File, into: File, password: String?, watch: Watch) {
         into.mkdirs()
         if (isTar(archive.name)) untar(archive, into, watch)
-        else if (Paths.extension(archive.name) == "7z" || startsAs7z(archive)) unseven(archive, into, password, watch)
+        else if (is7z(archive)) unseven(archive, into, password, watch)
         else unzip(archive, into, password, watch)
     }
 
     /** Lo que ocupará al extraerlo, o 0 si no se sabe. Solo sirve para el porcentaje. */
     fun size(archive: File, password: String?): Long = runCatching {
         if (isTar(archive.name)) tarSize(archive)
-        else if (Paths.extension(archive.name) == "7z" || startsAs7z(archive)) {
-            val builder = SevenZFile.builder().setMaxMemoryLimitKb(192 * 1024).also { it.setFile(archive) }
-            if (password != null) builder.setPassword(password)
-            builder.get().use { seven -> seven.entries.sumOf { it.size } }
+        else if (is7z(archive)) {
+            openSeven(archive, password).use { seven -> seven.entries.sumOf { it.size } }
         } else {
             net.lingala.zip4j.ZipFile(archive).use { zip -> zip.fileHeaders.sumOf { it.uncompressedSize } }
         }
@@ -296,9 +482,7 @@ object Archives {
 
     private fun unseven(archive: File, into: File, password: String?, watch: Watch) {
         try {
-            val builder = SevenZFile.builder().setMaxMemoryLimitKb(192 * 1024).also { it.setFile(archive) }
-            if (password != null) builder.setPassword(password)
-            builder.get().use { seven ->
+            openSeven(archive, password).use { seven ->
                 while (true) {
                     watch.check()
                     val entry = seven.nextEntry ?: break
@@ -322,7 +506,7 @@ object Archives {
         } catch (e: Exception) {
             if (password != null) throw BadPassword()
             if (e is SpaceException) throw e
-            throw IOException("El archivo está dañado o no se admite", e)
+            throw damaged(archive, e)
         }
     }
 

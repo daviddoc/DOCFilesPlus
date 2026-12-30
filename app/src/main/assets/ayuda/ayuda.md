@@ -243,8 +243,10 @@ Las marcas de una plantilla son `{nombre}`, `{ext}`, `{carpeta}`, `{n}`, `{n:03}
 @captura renombrar: Cambiar varios nombres
 
 ## Comprimir y extraer
-- **Comprimir:** selecciona y elige **⋮** → «Comprimir…». Puedes elegir ZIP o 7Z y poner contraseña.
-- **Mirar dentro:** toca un ZIP, 7Z, RAR, TAR o TAR.GZ y se abre como una carpeta.
+- **Comprimir:** selecciona y elige **⋮** → «Comprimir…». Puedes elegir ZIP o 7Z, poner contraseña y elegir el nivel: sin comprimir, rápido, normal o máximo.
+- **En partes:** elige el tamaño de cada una. Salen «nombre.zip.001», «.002»…, como en DOCFiles de escritorio. Para extraerlo tienen que estar todas en la misma carpeta.
+- **Comprobar al terminar:** lee el comprimido entero antes de darlo por hecho. Tarda algo más; si falla, no se crea.
+- **Mirar dentro:** toca un ZIP, 7Z, RAR, TAR o TAR.GZ y se abre como una carpeta. Si está dividido, toca cualquiera de sus partes (en ZIP y RAR antiguos, el «.zip» o el «.rar»). Si está en un servidor, se descargan todas; si falta una, dice cuál.
 - **Mientras estás dentro,** la pestaña y la ruta salen en ámbar, con el icono del comprimido.
 - **Sacar solo una parte:** entra, selecciona y toca «Extraer».
 - **Sacarlo todo:** entra y toca «Extraer todo», o selecciónalo y elige **⋮** → «Extraer aquí» o «Extraer en…». Vale para varios a la vez, aunque sean de tipos distintos.

@@ -4,6 +4,17 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ## [Sin publicar]
 
+### Nuevas funcionalidades
+
+- **Comprimir en partes** («.zip.001», «.7z.001»…) del tamaño que quieras, compatibles con DOCFiles de escritorio.
+- **Nivel de compresión:** sin comprimir, rápido, normal o máximo.
+- **Comprobar al terminar** que el comprimido se puede extraer (activado de entrada).
+- **Abrir y extraer comprimidos divididos** («.zip.001», «.7z.001», «.z01», «.r00» y «.part1.rar»), tocando cualquiera de sus partes. Si falta una, dice cuál.
+
+### Correcciones de errores
+
+- Un RAR en varias partes guardado en OneDrive u otro servidor no se podía extraer: solo se descargaba la primera.
+
 ## [1.10.0] - 2026-12-30
 
 ### Nuevas funcionalidades

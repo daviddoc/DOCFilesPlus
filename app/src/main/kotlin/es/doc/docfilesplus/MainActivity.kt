@@ -29,6 +29,9 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.BaseAdapter
 import android.widget.CheckBox
+import android.widget.Spinner
+import android.widget.ArrayAdapter
+import android.widget.AdapterView
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -1868,18 +1871,49 @@ class MainActivity : Screen(bare = true) {
             check(1)
         }
         val password = passwordField("Contraseña (opcional)")
+        fun choice(labels: List<String>, chosen: Int) = Spinner(this).apply {
+            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, labels)
+            setSelection(chosen)
+        }
+        val level = choice(Archives.Level.entries.map { it.label }, Archives.Level.NORMAL.ordinal)
+        // En MB. El de 4 GB se queda justo por debajo, que es lo que admite un USB en FAT32.
+        val sizes = listOf(0L, 25L, 100L, 1024L, 4095L)
+        val volume = choice(listOf("En un solo archivo", "Partes de 25 MB", "Partes de 100 MB", "Partes de 1 GB", "Partes de 4 GB (USB en FAT32)", "Otro tamaño…"), 0)
+        val other = EditText(this).apply {
+            hint = "Tamaño de cada parte, en MB"
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_NUMBER
+            visibility = View.GONE
+        }
+        volume.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                other.visibility = if (position == sizes.size) View.VISIBLE else View.GONE
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        val check = CheckBox(this).apply {
+            text = "Comprobar al terminar"
+            isChecked = true
+        }
         val dialog = AlertDialog.Builder(this).setTitle("Comprimir ${Browser.count(items.size)}")
-            .setView(form(name, kind, password))
+            .setView(ScrollView(this).apply { addView(form(name, kind, password, level, volume, other, check)) })
             .setPositiveButton("Comprimir", null).setNegativeButton("Cancelar", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val typed = name.text.toString().trim()
                 val problem = Paths.problem(typed)
+                val mb = sizes.getOrNull(volume.selectedItemPosition) ?: other.text.toString().toLongOrNull()?.takeIf { it in 1..1_000_000 }
                 if (problem != null) {
                     name.error = problem
+                } else if (mb == null) {
+                    other.error = "Escribe un tamaño en MB"
                 } else {
                     dialog.dismiss()
-                    Browser.compress(this, typed, Archives.Kind.entries[kind.checkedRadioButtonId - 1], password.text.toString().ifEmpty { null })
+                    Browser.compress(
+                        this, typed, Archives.Kind.entries[kind.checkedRadioButtonId - 1], password.text.toString().ifEmpty { null },
+                        Archives.Level.entries[level.selectedItemPosition], mb shl 20, check.isChecked,
+                    )
                 }
             }
         }
