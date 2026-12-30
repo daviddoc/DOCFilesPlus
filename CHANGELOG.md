@@ -6,7 +6,7 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ### Nuevas funcionalidades
 
-- **Comprimir en partes** («.zip.001», «.7z.001»…) del tamaño que quieras, compatibles con DOCFiles de escritorio.
+- **Comprimir en partes** («.zip.001», «.7z.001»…) del tamaño que quieras, con el mismo formato que en DOCFiles de escritorio.
 - **Nivel de compresión:** sin comprimir, rápido, normal o máximo.
 - **Comprobar al terminar** que el comprimido se puede extraer (activado de entrada).
 - **Abrir y extraer comprimidos divididos** («.zip.001», «.7z.001», «.z01», «.r00» y «.part1.rar»), tocando cualquiera de sus partes. Si falta una, dice cuál.
