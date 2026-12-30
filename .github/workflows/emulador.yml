@@ -14,7 +14,7 @@ permissions:
 jobs:
   emulador:
     runs-on: ubuntu-24.04
-    timeout-minutes: 110
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
