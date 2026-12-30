@@ -4,6 +4,10 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ## [Sin publicar]
 
+### Mejoras
+
+- Capturas de la ayuda al día.
+
 ## [1.11.0] - 2026-12-30
 
 ### Nuevas funcionalidades
