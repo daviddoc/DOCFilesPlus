@@ -158,6 +158,8 @@ class MainActivity : Screen(bare = true) {
         intent.data?.takeIf { intent.action == Intent.ACTION_VIEW }?.let { return receive(listOf(it), intent.type) }
         if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) return readShared(intent)
         val path = intent.getStringExtra(EXTRA_PATH) ?: return
+        // Cualquier app puede llamar aquí: solo se atienden las rutas de los accesos que se crearon.
+        if (intent.getStringExtra(EXTRA_OWN) != own && getSystemService(ShortcutManager::class.java).pinnedShortcuts.none { it.id == path }) return
         shortcut = path to intent.getBooleanExtra(EXTRA_FOLDER, false)
     }
 
@@ -1958,8 +1960,27 @@ class MainActivity : Screen(bare = true) {
     private fun passwordField(label: String) = EditText(this).apply {
         hint = label
         isSingleLine = true
-        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        // Oculta, con un ojo al final para verla.
+        fun eye(shown: Boolean) {
+            val icon = context.getDrawable(R.drawable.ic_eye)!!.mutate()
+            icon.setTint(if (shown) Ui.ACCENT else Ui.DIM)
+            icon.setBounds(0, 0, dp(24), dp(24))
+            setCompoundDrawablesRelative(null, null, icon, null)
+        }
+        eye(false)
+        setOnTouchListener { view, event ->
+            if (event.x < view.width - dp(44)) return@setOnTouchListener false
+            if (event.action == MotionEvent.ACTION_UP) {
+                val shown = inputType and InputType.TYPE_MASK_VARIATION == InputType.TYPE_TEXT_VARIATION_PASSWORD
+                val at = selectionEnd
+                inputType = InputType.TYPE_CLASS_TEXT or if (shown) InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setSelection(at.coerceAtLeast(0))
+                eye(shown)
+            }
+            true
+        }
     }
 
     private fun form(vararg fields: View) = LinearLayout(this).apply {
@@ -2609,6 +2630,9 @@ class MainActivity : Screen(bare = true) {
         private var told = System.currentTimeMillis()
         private var tellUntil = 0L
         const val EXTRA_PATH = "path"
+        /** Marca lo que pide la propia app: otra no puede saber cuál es. */
+        const val EXTRA_OWN = "own"
+        val own = java.util.UUID.randomUUID().toString()
         const val EXTRA_FOLDER = "folder"
         private const val BIG_FILE = 50_000_000L
         private const val PREVIEW = 7

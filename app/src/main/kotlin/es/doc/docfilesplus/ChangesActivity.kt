@@ -170,7 +170,7 @@ class ChangesActivity : Screen() {
 
     private fun browse(path: String, folder: Boolean) {
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra(MainActivity.EXTRA_PATH, path).putExtra(MainActivity.EXTRA_FOLDER, folder))
+            .putExtra(MainActivity.EXTRA_PATH, path).putExtra(MainActivity.EXTRA_FOLDER, folder).putExtra(MainActivity.EXTRA_OWN, MainActivity.own))
         finish()
     }
 

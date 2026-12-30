@@ -1,5 +1,10 @@
 package es.doc.docfilesplus
 
+import java.security.MessageDigest
+import java.security.cert.X509Certificate
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.X509TrustManager
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -105,5 +110,42 @@ object Discover {
             flush()
         }
         reply().startsWith("234")
+    }
+
+    /** La huella SHA-256 del certificado que presenta un servidor FTP cifrado. No juzga si es bueno: solo cuál es. */
+    fun certificate(host: String, port: Int, implicit: Boolean): String = Socket().use { plain ->
+        plain.connect(InetSocketAddress(host, port), 4000)
+        plain.soTimeout = 8000
+        if (!implicit) {
+            // Sin búfer: nada de la negociación cifrada puede quedarse por el camino.
+            fun reply() {
+                while (true) {
+                    val line = StringBuilder()
+                    while (true) {
+                        val c = plain.getInputStream().read()
+                        if (c < 0) throw IOException("El servidor ha cerrado la conexión")
+                        if (c == '\n'.code) break
+                        line.append(c.toChar())
+                    }
+                    if (line.length >= 3 && line.take(3).all(Char::isDigit) && line.getOrNull(3) != '-') return
+                }
+            }
+            reply()
+            plain.getOutputStream().apply {
+                write("AUTH TLS\r\n".toByteArray())
+                flush()
+            }
+            reply()
+        }
+        var seen: ByteArray? = null
+        val look = object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<X509Certificate>, type: String) = Unit
+            override fun checkServerTrusted(chain: Array<X509Certificate>, type: String) { seen = chain.firstOrNull()?.encoded }
+            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+        }
+        val context = SSLContext.getInstance("TLS").apply { init(null, arrayOf(look), null) }
+        (context.socketFactory.createSocket(plain, host, port, true) as SSLSocket).use { it.startHandshake() }
+        val certificate = seen ?: throw IOException("El servidor no ha enviado certificado")
+        MessageDigest.getInstance("SHA-256").digest(certificate).joinToString("") { "%02x".format(it) }
     }
 }

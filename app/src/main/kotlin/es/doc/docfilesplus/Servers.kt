@@ -26,6 +26,8 @@ data class Server(
     val security: Security = Security.NONE,
     /** Se acepta un certificado que nadie avala, como el de muchos servidores domésticos. */
     val trust: Boolean = false,
+    /** Huella del certificado que se aceptó. Vacía en las conexiones guardadas antes: se anota en el primer uso. */
+    val fingerprint: String = "",
 ) {
     /** [kind] es su nombre en Rclone. */
     enum class Type(val title: String, val kind: String, val port: Int, val cloud: Boolean = false) {
@@ -47,6 +49,26 @@ data class Server(
             failed[id] = System.currentTimeMillis() + 5000
             throw unreachable()
         }
+        sameCertificate()
+    }
+
+    /** Si se aceptó un certificado que nadie avala, tiene que seguir siendo ese. */
+    fun sameCertificate() {
+        if (!trust || security == Security.NONE) return
+        val last = checked[id]
+        if (last != null && System.currentTimeMillis() - last < 30_000) return
+        val now = try {
+            Discover.certificate(host, port, security == Security.IMPLICIT)
+        } catch (e: IOException) {
+            throw IOException("No se ha podido comprobar el certificado de «$label». Inténtalo de nuevo.", e)
+        }
+        // La conexión guardada manda: este objeto puede ser anterior a que se anotara.
+        val known = Servers.find(id)?.takeIf { it.host == host && it.port == port }?.fingerprint ?: fingerprint
+        if (known.isEmpty()) Servers.find(id)?.let { Servers.put(it.copy(fingerprint = now)) }
+        else if (known != now) throw IOException(
+            "El certificado de «$label» ha cambiado, así que no se envía nada. Si has cambiado el servidor, edita la conexión y guárdala otra vez; si no, no te conectes desde esta red.",
+        )
+        checked[id] = System.currentTimeMillis()
     }
 
     private fun unreachable() = IOException("No se llega a «$label» ($host). Comprueba que está encendido y que estás en su red.")
@@ -54,6 +76,8 @@ data class Server(
     private companion object {
         /** Hasta cuándo se da por inalcanzable, para no esperar por cada archivo. */
         val failed = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        /** Cuándo se comprobó por última vez cada certificado. */
+        val checked = java.util.concurrent.ConcurrentHashMap<String, Long>()
     }
 }
 
@@ -86,7 +110,7 @@ object Servers {
     private fun read(o: JSONObject) = Server(
         o.getString("id"), Server.Type.valueOf(o.getString("tipo")), o.getString("nombre"), o.getString("servidor"), o.getInt("puerto"),
         o.getString("usuario"), o.optString("dominio"), o.optString("carpeta"),
-        Server.Security.valueOf(o.optString("cifrado", "NONE")), o.optBoolean("confiar"),
+        Server.Security.valueOf(o.optString("cifrado", "NONE")), o.optBoolean("confiar"), o.optString("huella"),
     )
 
     private fun write(next: List<Server>) {
@@ -94,7 +118,7 @@ object Servers {
         for (s in next) {
             array.put(
                 JSONObject().put("id", s.id).put("tipo", s.type.name).put("nombre", s.label).put("servidor", s.host).put("puerto", s.port)
-                    .put("usuario", s.user).put("dominio", s.domain).put("carpeta", s.folder).put("cifrado", s.security.name).put("confiar", s.trust),
+                    .put("usuario", s.user).put("dominio", s.domain).put("carpeta", s.folder).put("cifrado", s.security.name).put("confiar", s.trust).put("huella", s.fingerprint),
             )
         }
         check(store!!.edit().putString("json", array.toString()).commit()) { "No se ha podido guardar la conexión" }
@@ -236,6 +260,7 @@ class NetDrive(private val server: Server, name: String = server.id) : Rclone(),
     }
 
     override fun download(path: String, target: File) {
+        server.sameCertificate()
         val before = info(path) ?: throw EngineException("«${Paths.name(path)}» ya no está en ${server.label}")
         copy(fs, path, target.parent!!, target.name)
         if (info(path) != before || target.length() != before.first) {
@@ -262,6 +287,7 @@ class NetDrive(private val server: Server, name: String = server.id) : Rclone(),
     }
 
     fun put(source: File, path: String, overwrite: Boolean) {
+        server.sameCertificate()
         val temp = Paths.join(Paths.parent(path), PART + UUID.randomUUID().toString().take(8))
         var placed = false
         try {

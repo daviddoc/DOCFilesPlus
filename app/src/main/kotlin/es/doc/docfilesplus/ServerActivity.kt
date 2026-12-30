@@ -351,9 +351,12 @@ class ServerActivity : Screen() {
     }
 
     private fun save(server: Server, secret: String?) = work({
-        server.probe()
+        // Se anota el certificado que se acepta ahora; el que hubiera guardado ya no cuenta.
+        val pinned = server.trust && server.security != Server.Security.NONE
+        server.copy(trust = false).probe()
+        val ready = if (pinned) server.copy(fingerprint = Discover.certificate(server.host, server.port, server.security == Server.Security.IMPLICIT)) else server
         Engine.start(applicationContext)
-        Servers.save(server, secret)
+        Servers.save(ready, secret)
     }, { error ->
         val text = error.message.orEmpty()
         val certificate = !server.trust && server.security != Server.Security.NONE && ("x509" in text || "certificate" in text)
