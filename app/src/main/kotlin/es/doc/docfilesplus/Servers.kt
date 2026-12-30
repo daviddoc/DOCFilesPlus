@@ -242,6 +242,7 @@ class NetDrive(private val server: Server, name: String = server.id) : Rclone(),
             target.delete()
             throw EngineException("«${Paths.name(path)}» ha cambiado durante la descarga. Inténtalo de nuevo.")
         }
+        downloaded[fs + path] = before
     }
 
     override fun upload(source: File, path: String) = put(source, path, true)
@@ -274,15 +275,26 @@ class NetDrive(private val server: Server, name: String = server.id) : Rclone(),
         }
     }
 
-    /** Quita solo lo que se ha copiado; si en la carpeta ha aparecido algo más, se queda. */
-    fun removeCopied(path: String, isDir: Boolean, copied: List<String>) {
-        copied.forEach { remove(it, false) }
+    /**
+     * Quita solo lo que se ha copiado y sigue como cuando se descargó; lo que haya aparecido o cambiado se queda.
+     * Devuelve los que se han dejado por haber cambiado.
+     */
+    fun removeCopied(path: String, isDir: Boolean, copied: List<String>): List<String> {
+        val changed = copied.filter { file ->
+            val was = downloaded.remove(fs + file)
+            val now = info(file) ?: return@filter false
+            (was != now).also { if (!it) remove(file, false) }
+        }
         if (isDir) Engine.call("operations/rmdirs", JSONObject().put("fs", fs).put("remote", path))
+        return changed
     }
 
     companion object {
         /** Sin punto delante: algunos servidores FTP ocultan esos nombres y no se podrían comprobar. */
         const val PART = "docfiles-parte-"
+
+        /** Tamaño y fecha de cada archivo en el momento de descargarlo. */
+        private val downloaded = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
     }
 }
 

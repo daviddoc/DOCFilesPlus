@@ -641,10 +641,20 @@ object Browser {
         } else {
             // Entre sitios distintos se copia, se comprueba y solo entonces va el original a su papelera.
             val copied = ArrayList<String>()
+            val before = watch.unverified.size
             watch.moving = true
             copyOne(context, path, isDir, to, watch) { copied += it }
-            // En SMB y FTP no hay papelera: se borra solo lo copiado, por si ha llegado algo entretanto.
-            if (from is NetDisk) guard(context, path, null) { from.drive.removeCopied(Paths.raw(path), isDir, copied) }
+            // Sin haber podido comprobar la copia, el original no se toca.
+            if (watch.unverified.size > before) {
+                watch.kept += "«${Paths.name(path)}» se ha copiado, pero no se ha podido comprobar: el original sigue en su sitio."
+                return
+            }
+            // En SMB y FTP no hay papelera: se borra solo lo copiado y que no haya cambiado desde entonces.
+            if (from is NetDisk) guard(context, path, null) {
+                from.drive.removeCopied(Paths.raw(path), isDir, copied).forEach {
+                    watch.kept += "«${Paths.name(it)}» ha cambiado en ${from.label} mientras se movía: el original sigue allí."
+                }
+            }
             else removeOne(context, path, isDir)
         }
     }
@@ -819,6 +829,7 @@ object Browser {
                 }
             }
             counting = null
+            problems += watch.kept
             Moved(done, problems, back, emptied, skipped)
         }, { (done, problems, back, emptied, skipped) ->
             // Si la operación entera ha fallado antes de empezar, no debe quedar nada en la lista.

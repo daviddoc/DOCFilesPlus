@@ -21,6 +21,12 @@ class Watch {
     /** Después de copiar se quitará el original: lo que no quede igual no se puede dar por copiado. */
     @Volatile var moving = false
 
+    /** Archivos subidos que no se han podido comprobar: al mover, el original no se quita. */
+    val unverified = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+    /** Originales que se han dejado en su sitio al mover, y por qué. */
+    val kept = java.util.concurrent.CopyOnWriteArrayList<String>()
+
     /** Lo que hay que hacer para cortar una operación que no pasa por aquí. */
     @Volatile var onCancel: () -> Unit = {}
 

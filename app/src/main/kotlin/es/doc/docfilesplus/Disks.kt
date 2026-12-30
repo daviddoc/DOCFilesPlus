@@ -16,9 +16,22 @@ open class CloudStore(override val id: String, override val label: String, priva
     override fun makeFolder(path: String) = drive.makeFolder(path)
     override fun duplicate(path: String, isDir: Boolean, to: String, watch: Watch) {
         watch.check()
+        free(to)
         drive.duplicate(path, isDir, to)
     }
-    override fun move(path: String, isDir: Boolean, to: String) = drive.move(path, isDir, to)
+    override fun move(path: String, isDir: Boolean, to: String) {
+        // Si solo cambian las mayúsculas, el que hay es él mismo.
+        if (!path.equals(to, ignoreCase = true)) free(to)
+        drive.move(path, isDir, to)
+    }
+
+    /**
+     * Las nubes escriben encima sin avisar, y en una tanda larga puede haber llegado algo desde otro aparato
+     * después de mirar los nombres: se vuelve a mirar justo antes.
+     */
+    private fun free(to: String) {
+        if (Paths.name(to).lowercase() in names(Paths.parent(to))) throw IOException("Ya existe «${Paths.name(to)}» en $label")
+    }
     override fun remove(path: String, isDir: Boolean) = drive.remove(path, isDir)
 
     override fun fetch(path: String, to: File, watch: Watch) {
@@ -42,27 +55,39 @@ open class CloudStore(override val id: String, override val label: String, priva
     private fun convert(path: String, to: File, watch: Watch) {
         if (watch.moving) throw IOException("«${Paths.name(path)}» es un documento de Google. Fuera de su nube se puede copiar, pero no mover.")
         to.parentFile?.mkdirs()
-        Rclone.cancellable(watch) { drive.download(path, to) }
-        if (to.length() == 0L) {
-            to.delete()
-            throw IOException("Google no ha entregado «${Paths.name(path)}»")
+        val part = Parts.make(to.parentFile)
+        try {
+            Rclone.cancellable(watch) { drive.download(path, part) }
+            if (part.length() == 0L) throw IOException("Google no ha entregado «${Paths.name(path)}»")
+            if (!part.renameTo(to)) throw IOException("No se ha podido crear «${to.name}»")
+        } finally {
+            Parts.drop(part)
         }
     }
 
     override fun store(from: File, to: String, watch: Watch) {
         val modified = from.lastModified()
         val sent = RemoteState(drive.hash(from), from.length())
+        free(to)
         Rclone.cancellable(watch) { drive.upload(from, to) }
-        val there = drive.stat(to)
-        val same = there == sent || there != null && there.size > 0 && when {
-            id != Disks.CLOUD -> false
-            // OneDrive retoca estos formatos: en los nuevos se compara el contenido; en los demás no se puede.
-            Office.isModern(to) -> sameDocument(from, to)
-            Office.isReadOnly(to) -> true
-            else -> false
-        }
-        if (!same || from.lastModified() != modified || from.length() != sent.size) {
-            throw IOException("«${Paths.name(to)}» no ha llegado bien a $label. El original sigue en su sitio.")
+        try {
+            val there = drive.stat(to)
+            var same = there == sent
+            if (!same && there != null && there.size > 0 && id == Disks.CLOUD) {
+                // OneDrive retoca estos formatos: en los nuevos se compara el contenido; en los demás no se puede.
+                if (Office.isModern(to)) same = sameDocument(from, to)
+                else if (Office.isReadOnly(to)) {
+                    watch.unverified += to
+                    same = true
+                }
+            }
+            if (!same || from.lastModified() != modified || from.length() != sent.size) {
+                throw IOException("«${Paths.name(to)}» no ha llegado bien a $label. El original sigue en su sitio.")
+            }
+        } catch (e: Exception) {
+            // Lo acaba de subir esta operación: no debe quedarse un archivo dudoso con el nombre bueno.
+            runCatching { drive.remove(to, false) }
+            throw e
         }
     }
 
