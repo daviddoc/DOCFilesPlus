@@ -128,9 +128,9 @@ class MainActivity : Screen(bare = true) {
     private var shortcut: Pair<String, Boolean>? = null
 
     private val mono by lazy { resources.getFont(R.font.dejavu_sans_mono) }
-    private val dates = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
-    private val moments = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
-    private val times = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault())
+    private val dates = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(Ui.SPANISH).withZone(ZoneId.systemDefault())
+    private val moments = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withLocale(Ui.SPANISH).withZone(ZoneId.systemDefault())
+    private val times = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM).withLocale(Ui.SPANISH).withZone(ZoneId.systemDefault())
     private val workChanged = {
         val before = unsent.size
         readWork()
@@ -305,7 +305,7 @@ class MainActivity : Screen(bare = true) {
         panes = if (dual) listOf(Pane(0), Pane(1)) else listOf(Pane(0))
         panes.forEach(::fill)
         val only = panes[0]
-        val top = row(56).apply {
+        val top = row(if (dual) 48 else 56).apply {
             addView(menuButton, square)
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
@@ -651,9 +651,8 @@ class MainActivity : Screen(bare = true) {
     private fun renderTop(connected: Boolean, s: Browser.Selection?, items: List<RemoteItem>) {
         menuButton.setImageResource(if (s != null) R.drawable.ic_close else R.drawable.ic_menu)
         menuButton.contentDescription = if (s != null) "Quitar la selección" else "Barra lateral"
-        // Con dos paneles cada uno tiene su ruta, y arriba se dice en cuál se está.
-        title.visibility = if (s != null || dual) View.VISIBLE else View.GONE
-        if (s == null && dual) title.text = Disks.show(Browser.path)
+        // Con dos paneles cada uno tiene ya su ruta: arriba no se repite.
+        title.visibility = if (s != null) View.VISIBLE else View.GONE
         if (s != null) {
             val chosen = s.items.values
             title.text = if (chosen.size == 1) "1 seleccionado  ▾" else "${chosen.size} seleccionados  ▾"
@@ -939,7 +938,7 @@ class MainActivity : Screen(bare = true) {
                     if (paths.isEmpty()) return
                     heading(label)
                     for (path in paths) {
-                        entry(icon, Disks.label(path), Disks.show(path), {
+                        entry(icon, Prefs.favoriteNames[path]?.takeIf { label == "Favoritos" } ?: Disks.label(path), Disks.show(path), {
                             closePanel()
                             Browser.paste(this, path, clips)
                         }, Ui.button(this, R.drawable.ic_enter, "Ir a ${Disks.label(path)} sin ${if (unzip) "extraer" else "pegar"}") {
@@ -1000,8 +999,10 @@ class MainActivity : Screen(bare = true) {
     private fun renderTabs(connected: Boolean) {
         val place = Prefs.tabsPlace
         val hide = Browser.filter != null
-        topTabs.visibility = if (place == Prefs.TabsPlace.TOP) View.VISIBLE else View.GONE
-        bottomTabs.visibility = if (!hide && place == Prefs.TabsPlace.BOTTOM) View.VISIBLE else View.GONE
+        // Con una sola pestaña, la tira repetiría el nombre de la carpeta.
+        val several = Browser.tabs.size > 1
+        topTabs.visibility = if (several && place == Prefs.TabsPlace.TOP) View.VISIBLE else View.GONE
+        bottomTabs.visibility = if (several && !hide && place == Prefs.TabsPlace.BOTTOM) View.VISIBLE else View.GONE
         val host = if (place == Prefs.TabsPlace.TOP) topTabs else bottomTabs
         if (host.visibility != View.VISIBLE || !redraw(host, Browser.tabs.map { it.path } to Browser.current)) return
         val row = LinearLayout(this)
@@ -1139,6 +1140,8 @@ class MainActivity : Screen(bare = true) {
         }
         fun across(move: Boolean) {
             if (!dual) return
+            // Van aparte, con una raya delante: actúan sobre el otro panel.
+            if (!move || inside) bar.addView(View(this).apply { setBackgroundColor(Ui.palette.rule) }, LinearLayout.LayoutParams(dp(1), dp(28)))
             val label = if (inside) "Extraer al otro panel" else if (move) "Mover al otro panel" else "Copiar al otro panel"
             add(if (move || inside) R.drawable.ic_send_move else R.drawable.ic_send_copy, label, open) {
                 Browser.send(this, Browser.active, selected(), move, Browser.pathOf(1 - Browser.active))
@@ -1687,10 +1690,15 @@ class MainActivity : Screen(bare = true) {
 
     private fun selected() = Browser.selection?.items?.values?.toList().orEmpty()
 
+    /** Entre dos grupos de un menú. */
+    private val gap: Pair<String, () -> Unit> = "" to {}
+
     private fun menu(anchor: View, vararg options: Pair<String, () -> Unit>?) {
         val shown = options.filterNotNull()
         PopupMenu(this, anchor, Gravity.END).apply {
-            shown.forEachIndexed { i, option -> menu.add(0, i, i, option.first) }
+            var group = 0
+            shown.forEachIndexed { i, option -> if (option === gap) group++ else menu.add(group, i, i, option.first) }
+            menu.setGroupDividerEnabled(true)
             setOnMenuItemClickListener { shown[it.itemId].second(); true }
             show()
         }
@@ -1736,6 +1744,7 @@ class MainActivity : Screen(bare = true) {
             },
             // Entre los resultados de una búsqueda no hay una carpeta clara donde dejarlo.
             zips.singleOrNull()?.let { zip -> "Comprobar" to { Browser.verify(this, zip) } },
+            gap,
             if (Browser.found != null || inside) null else "Comprimir…" to { askCompress(items) },
             if (Browser.found != null || inside) null else (if (items.all(Browser::isPinned)) "Dejar de fijar" else "Fijar arriba") to {
                 Prefs.setPinned(Browser.path, items.map { it.name }, !items.all(Browser::isPinned))
@@ -1750,6 +1759,7 @@ class MainActivity : Screen(bare = true) {
                 Browser.clearSelection()
             },
             if (one == null || inside) null else "Añadir a la pantalla de inicio" to { addShortcut(one) },
+            gap,
             "Copiar ruta" to { copyPath(items.map { it.path }) },
             "Propiedades" to { properties(items) },
         )
@@ -1856,6 +1866,7 @@ class MainActivity : Screen(bare = true) {
             .setPositiveButton("Borrar") { _, _ -> if (trash) Browser.deleteForever(this) else Browser.delete(this) }
             .setNegativeButton("Cancelar", null)
             .show()
+            .getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(Ui.BAD)
     }
 
     private fun zipName(items: List<RemoteItem>) =
@@ -1882,6 +1893,10 @@ class MainActivity : Screen(bare = true) {
         // En MB. El de 4 GB se queda justo por debajo, que es lo que admite un USB en FAT32.
         val sizes = listOf(0L, 25L, 100L, 1024L, 4095L)
         val volume = choice(listOf("En un solo archivo", "Partes de 25 MB", "Partes de 100 MB", "Partes de 1 GB", "Partes de 4 GB (USB en FAT32)", "Otro tamaño…"), 0)
+        fun caption(text: String) = Ui.text(this, text, 13f, Ui.DIM).apply { setPadding(dp(4), 0, 0, 0) }
+        val warning = caption("Si olvidas la contraseña, lo comprimido no se puede recuperar.")
+        val levelName = caption("Nivel")
+        val volumeName = caption("Partes")
         val other = EditText(this).apply {
             hint = "Tamaño de cada parte, en MB"
             isSingleLine = true
@@ -1904,10 +1919,12 @@ class MainActivity : Screen(bare = true) {
             val plain = Archives.Kind.entries[id - 1] == Archives.Kind.TARGZ
             password.visibility = if (plain) View.GONE else View.VISIBLE
             volume.visibility = password.visibility
+            warning.visibility = password.visibility
+            volumeName.visibility = password.visibility
             if (plain) volume.setSelection(0)
         }
         val dialog = AlertDialog.Builder(this).setTitle("Comprimir ${Browser.count(items.size)}")
-            .setView(ScrollView(this).apply { addView(form(name, kind, password, level, volume, other, check)) })
+            .setView(ScrollView(this).apply { addView(form(name, kind, password, warning, levelName, level, volumeName, volume, other, check)) })
             .setPositiveButton("Comprimir", null).setNegativeButton("Cancelar", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -2423,6 +2440,25 @@ class MainActivity : Screen(bare = true) {
         sidebar = null
     }
 
+    /** Solo cambia cómo se llama en la lista de favoritos: la carpeta no se toca. */
+    private fun askFavoriteName(path: String) {
+        val field = EditText(this).apply {
+            isSingleLine = true
+            setText(Prefs.favoriteNames[path] ?: Disks.label(path))
+            selectAll()
+        }
+        AlertDialog.Builder(this).setTitle("Nombre del favorito")
+            .setMessage("La carpeta no cambia: ${Disks.show(path)}")
+            .setView(form(field))
+            .setPositiveButton("Guardar") { _, _ -> Prefs.nameFavorite(path, field.text.toString()); render() }
+            .setNeutralButton("El de la carpeta") { _, _ -> Prefs.nameFavorite(path, ""); render() }
+            .setNegativeButton("Cancelar", null)
+            .create()
+            .apply { window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE) }
+            .show()
+        field.requestFocus()
+    }
+
     private fun addServer() {
         AlertDialog.Builder(this).setTitle("Añadir conexión")
             .setItems(arrayOf("Equipo de la red (SMB o FTP)", "Google Drive", "kDrive")) { _, which ->
@@ -2503,7 +2539,7 @@ class MainActivity : Screen(bare = true) {
         for (path in places) {
             val row = Ui.row(
                 this, if (sidebarHistory) R.drawable.ic_history else R.drawable.ic_star,
-                clearLabel(path, places),
+                Prefs.favoriteNames[path]?.takeUnless { sidebarHistory } ?: clearLabel(path, places),
             ) { go(path) }
             row.setOnLongClickListener {
                 if (sidebarHistory) {
@@ -2519,6 +2555,7 @@ class MainActivity : Screen(bare = true) {
                 stars += row
                 makeDraggable(row, stars, panel, {
                     menu(row, "Abrir en pestaña nueva" to { closeSidebar(); Browser.addTab(path) },
+                        "Cambiar el nombre del favorito" to { askFavoriteName(path) },
                         "Quitar de favoritos" to { Prefs.toggleFavorite(path); render() })
                 }) { to ->
                     Prefs.moveFavorite(path, to)

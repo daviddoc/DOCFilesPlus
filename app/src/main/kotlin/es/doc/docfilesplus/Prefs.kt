@@ -29,6 +29,9 @@ object Prefs {
         private set
     var favorites = listOf<String>()
         private set
+    /** El nombre que se enseña de un favorito, si se ha cambiado. La carpeta se sigue llamando igual. */
+    var favoriteNames = mapOf<String, String>()
+        private set
     var history = listOf<String>()
         private set
 
@@ -104,7 +107,7 @@ object Prefs {
         store = context.applicationContext.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
         Parts.open(java.io.File(context.applicationContext.filesDir, "a-medias"))
         val saved = store?.getString("json", null)
-        if (saved != null) runCatching { read(JSONObject(saved)) } else favorites = listOf("movil:", "movil:Download")
+        if (saved != null) runCatching { read(JSONObject(saved)) } else favorites = listOf("movil:Download")
     }
 
     /** Copias en marcha, para avisar si se cortan. */
@@ -138,7 +141,12 @@ object Prefs {
     }
 
     fun clearHistory() { history = emptyList(); save() }
-    fun toggleFavorite(path: String) { favorites = if (path in favorites) favorites - path else favorites + path; save() }
+    fun toggleFavorite(path: String) { favorites = if (path in favorites) favorites - path else favorites + path; favoriteNames = favoriteNames - path; save() }
+
+    fun nameFavorite(path: String, name: String) {
+        favoriteNames = if (name.isBlank() || name == Disks.label(path)) favoriteNames - path else favoriteNames + (path to name.trim())
+        save()
+    }
 
     fun moveFavorite(path: String, to: Int) {
         val from = favorites.indexOf(path)
@@ -159,6 +167,7 @@ object Prefs {
         fun f(path: String) = Paths.moved(path, from, to)
         startFolder = f(startFolder)
         favorites = favorites.map(::f)
+        favoriteNames = favoriteNames.mapKeys { f(it.key) }
         history = history.map(::f).distinct()
         closed = closed.map(::f)
         val names = pins.mapKeys { f(it.key) }.toMutableMap()
@@ -180,6 +189,7 @@ object Prefs {
 
     fun removed(path: String) {
         favorites = favorites.filterNot { Paths.inside(it, path) }
+        favoriteNames = favoriteNames.filterKeys { !Paths.inside(it, path) }
         history = history.filterNot { Paths.inside(it, path) }
         closed = closed.filterNot { Paths.inside(it, path) }
         pins = pins.filterKeys { !Paths.inside(it, path) }
@@ -197,6 +207,7 @@ object Prefs {
         .put("app", "DOCFiles+").put("formato", 1)
         .put("inicio", startFolder)
         .put("pestanas", paths(tabs)).put("pestanas2", paths(tabs2)).put("dosPaneles", twoPanes).put("cerradas", paths(closed)).put("favoritos", paths(favorites)).put("historial", paths(history))
+        .put("nombresFavoritos", JSONObject(favoriteNames))
         .put("fijados", JSONObject().also { o -> pins.forEach { (k, v) -> o.put(k, JSONArray(v)) } })
         .put("editores", JSONObject(editors))
         .put("orden", sort.name).put("ascendente", ascending)
@@ -227,6 +238,8 @@ object Prefs {
         val newTabs2 = list(o.optJSONArray("pestanas2")).map(::path).filter(::known).ifEmpty { listOf("onedrive:") }
         val newClosed = list(o.optJSONArray("cerradas")).map(::path).filter(::known)
         val newFavorites = list(o.optJSONArray("favoritos")).map(::path).filter(::known)
+        val named = o.optJSONObject("nombresFavoritos") ?: JSONObject()
+        val newNames = named.keys().asSequence().filter(::known).associate { path(it) to named.getString(it) }
         val newHistory = list(o.optJSONArray("historial")).map(::path).filter(::known)
         val pinned = o.optJSONObject("fijados") ?: JSONObject()
         val newPins = pinned.keys().asSequence().filter(::known).associate { path(it) to list(pinned.getJSONArray(it)) }
@@ -263,7 +276,9 @@ object Prefs {
         tabs2 = newTabs2
         twoPanes = o.optBoolean("dosPaneles", true)
         closed = newClosed
-        favorites = newFavorites
+        // El «Móvil» que venía puesto repetía el de Conexiones: se quita si todo está como venía.
+        favorites = if (newFavorites == listOf("movil:", "movil:Download") && newNames.isEmpty()) listOf("movil:Download") else newFavorites
+        favoriteNames = newNames
         history = newHistory
         pins = newPins
         editors = newEditors

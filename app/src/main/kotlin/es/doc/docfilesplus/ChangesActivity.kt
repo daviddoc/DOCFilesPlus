@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.os.Bundle
 import android.text.TextUtils
-import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
@@ -98,7 +97,7 @@ class ChangesActivity : Screen() {
             orientation = LinearLayout.VERTICAL
             fun one(text: String, size: Float, color: Int) = addView(Ui.text(context, text, size, color).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.MIDDLE })
             one(item.name, 16f, Ui.TEXT)
-            one("${mark.text}, ${DateUtils.getRelativeTimeSpanString(item.updated).toString().replaceFirstChar { it.lowercase() }}", 13.5f, Ui.color(mark.look))
+            one("${mark.text}, ${Ui.ago(item.updated)}", 13.5f, Ui.color(mark.look))
             one(Disks.show(Paths.parent(item.full())), 12.5f, Ui.DIM)
         }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         val action: Pair<String, () -> Unit>? = when {

@@ -26,6 +26,13 @@ import kotlin.math.abs
 
 /** Colores del tema elegido y piezas pequeñas que se repiten. */
 object Ui {
+    /** La app habla en español, esté como esté el dispositivo. */
+    val SPANISH = java.util.Locale("es", "ES")
+
+    /** «hace 7 minutos» durante la primera hora; después, el día y la hora. */
+    fun ago(time: Long): String = Days.fresh(time)?.replaceFirstChar { it.lowercase() }
+        ?: java.text.SimpleDateFormat("d 'de' MMMM, HH:mm", SPANISH).format(java.util.Date(time))
+
     /** La del tema elegido. La cambia [Screen] al crear una pantalla. */
     var palette = Look.DARK
     val BACKGROUND get() = palette.background

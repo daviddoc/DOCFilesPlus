@@ -29,6 +29,7 @@ class SettingsActivity : Screen() {
     }
 
     private fun draw() {
+        val dp16 = Ui.dp(this, 16)
         val before = screen?.scrollY ?: 0
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun row(title: String, note: String = "", action: () -> Unit) = column.addView(Ui.row(this, 0, title, note, action = action))
@@ -41,6 +42,8 @@ class SettingsActivity : Screen() {
             choose(title, options.map { "$it" }, options.indexOf(now)) { set(options[it]) }
         }
 
+        fun heading(text: String) = column.addView(Ui.text(this, text, 14f, Ui.ACCENT).apply { setPadding(dp16, dp16 * 3 / 4, dp16, dp16 / 8) })
+        heading("Navegación")
         row("Carpeta al abrir la app", Disks.label(Prefs.startFolder)) {
             message("Carpeta al abrir la app", "Ve a la carpeta que quieras, pulsa ⋮ y elige «Abrir la app siempre aquí».")
         }
@@ -50,6 +53,8 @@ class SettingsActivity : Screen() {
         }
         number("Carpetas del historial al copiar o cortar", Prefs.stripHistory, (0..10).toList()) { Prefs.stripHistory = it }
         switch("Conexiones en la barra lateral", Prefs.showConnections) { Prefs.showConnections = it }
+        column.addView(Ui.line(this))
+        heading("Lista")
         row("Vista de las carpetas", Prefs.view.label) {
             val options = Prefs.View.entries
             choose("Vista de las carpetas", options.map { it.label }, Prefs.view.ordinal) { Prefs.view = options[it] }
@@ -61,6 +66,8 @@ class SettingsActivity : Screen() {
         }
         switch("Mostrar los ocultos", Prefs.showHidden) { Prefs.showHidden = it }
         number("Tamaño de letra de la lista", Prefs.textSize, (11..24).toList()) { Prefs.textSize = it }
+        column.addView(Ui.line(this))
+        heading("Archivos")
         row("Aparecer en «Abrir con» para todos los archivos", if (OpenWith.isEverything(this)) "Sí" else "No, solo comprimidos") {
             OpenWith.setEverything(this, !OpenWith.isEverything(this))
             draw()
@@ -72,6 +79,7 @@ class SettingsActivity : Screen() {
         column.addView(Ui.line(this))
 
         look(column)
+        heading("Copia de los ajustes")
 
         row("Guardar los ajustes en un archivo") {
             @Suppress("DEPRECATION")
@@ -89,6 +97,7 @@ class SettingsActivity : Screen() {
             )
         }
         column.addView(Ui.line(this))
+        heading("Cuenta y ayuda")
 
         if (Session.connected) {
             row("Desconectar OneDrive") {
@@ -125,7 +134,7 @@ class SettingsActivity : Screen() {
     /** Tema, color de las carpetas e iconos: cada uno por su lado. */
     private fun look(column: LinearLayout) {
         fun dp(n: Int) = Ui.dp(this, n)
-        column.addView(Ui.text(this, "Aspecto", 14f, Ui.DIM).apply { setPadding(dp(16), dp(10), dp(16), dp(2)) })
+        column.addView(Ui.text(this, "Aspecto", 14f, Ui.ACCENT).apply { setPadding(dp(16), dp(10), dp(16), dp(2)) })
         column.addView(Ui.row(this, 0, "Tema", Prefs.theme.label) {
             val options = Look.Theme.entries
             choose("Tema", options.map { it.label }, Prefs.theme.ordinal) { Prefs.theme = options[it] }

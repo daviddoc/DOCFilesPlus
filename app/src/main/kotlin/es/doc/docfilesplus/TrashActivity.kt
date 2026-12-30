@@ -2,7 +2,6 @@ package es.doc.docfilesplus
 
 import android.app.AlertDialog
 import android.os.Bundle
-import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.view.Gravity
 import android.widget.LinearLayout
@@ -36,7 +35,7 @@ class TrashActivity : Screen() {
     private fun show(entries: List<Pair<LocalDisk, LocalTrash.Entry>>) {
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val pad = Ui.dp(this, 16)
-        column.addView(Ui.text(this, "Lo borrado se guarda 30 días. Lo que borres de OneDrive está en la papelera de OneDrive, en su web.", 14f, Ui.DIM)
+        column.addView(Ui.text(this, "Lo borrado de este dispositivo se guarda 30 días. OneDrive, Google Drive y kDrive tienen su propia papelera, en su web. En SMB y FTP no hay papelera: se borra para siempre.", 14f, Ui.DIM)
             .apply { setPadding(pad, pad, pad, pad) })
         if (entries.isEmpty()) {
             column.addView(Ui.text(this, "La papelera está vacía", 16f, Ui.DIM).apply {
@@ -58,7 +57,7 @@ class TrashActivity : Screen() {
             })
         }
         for ((disk, entry) in entries) {
-            val note = "${Formatter.formatShortFileSize(this, entry.size)}\n${DateUtils.getRelativeTimeSpanString(entry.deleted)}"
+            val note = "${Formatter.formatShortFileSize(this, entry.size)}\n${Ui.ago(entry.deleted).replaceFirstChar { it.uppercase() }}"
             column.addView(Ui.row(this, if (entry.isDir) R.drawable.ic_folder else R.drawable.ic_delete, entry.name, note) {
                 AlertDialog.Builder(this).setTitle(entry.name)
                     .setMessage("Estaba en ${disk.label}/${Paths.parent(entry.origin)}")
@@ -84,6 +83,7 @@ class TrashActivity : Screen() {
             .setPositiveButton("Borrar") { _, _ -> run(action) }
             .setNegativeButton("Cancelar", null)
             .show()
+            .getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(Ui.BAD)
     }
 
     private fun run(action: () -> String?) {
