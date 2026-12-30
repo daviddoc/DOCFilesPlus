@@ -68,6 +68,9 @@ interface Disk {
     val label: String
 
     fun list(path: String): List<RemoteItem>
+
+    /** Olvida dónde estaba cada carpeta, para volver a buscarlas por su nombre. Devuelve false si no guarda nada. */
+    fun forget(): Boolean = false
     fun makeFolder(path: String)
 
     /** Copia y mueve dentro del mismo sitio. El destino no debe existir. */
@@ -86,6 +89,51 @@ interface Disk {
 
     /** Nombres en minúsculas. Falla si no se puede leer: nunca se supone que está vacía. */
     fun names(folder: String): Set<String> = list(folder).map { it.name.lowercase() }.toSet()
+}
+
+class FolderGone : IOException("La carpeta ya no existe")
+
+/** Lo que hay en una carpeta. Si la han borrado, lo que hay en la primera de arriba que siga existiendo. */
+class Nearest private constructor(val path: String, val items: List<RemoteItem>, /** La que falta, o null si está la pedida. */ val gone: String?) {
+    companion object {
+        /**
+         * [path] lleva el sitio delante. Con [fresh] se comprueba que las carpetas siguen en su sitio.
+         * Solo se sube si la de arriba se puede leer y la que falta no está en ella: un fallo de red no es un borrado.
+         */
+        fun read(disk: Disk, path: String, fresh: Boolean): Nearest {
+            if (fresh) disk.forget()
+            val failure = try {
+                val items = disk.list(Paths.raw(path))
+                // Google da por vacía una carpeta que está en la papelera.
+                if (fresh || items.isNotEmpty() || !disk.forget()) return Nearest(path, items, null)
+                null
+            } catch (e: IOException) {
+                if (!isGone(e)) throw e
+                if (!fresh) disk.forget()
+                e
+            }
+            var here = path
+            var missing: String? = null
+            var first: IOException? = failure
+            while (true) {
+                val items = try {
+                    disk.list(Paths.raw(here))
+                } catch (e: IOException) {
+                    val cause = first ?: e.also { first = it }
+                    if (!isGone(e) || Paths.isRoot(here)) throw cause
+                    missing = here
+                    here = Paths.parent(here)
+                    continue
+                }
+                missing?.let { lost ->
+                    if (items.any { it.isDir && it.name.equals(Paths.name(lost), true) }) throw first!!
+                }
+                return Nearest(here, items, missing)
+            }
+        }
+
+        private fun isGone(e: IOException) = e is FolderGone || e.message.orEmpty().let { "directory not found" in it || "itemNotFound" in it }
+    }
 }
 
 /** Apunta lo que está a medio escribir. Si Android cierra la app entonces, se quita al volver a abrirla. */
@@ -131,7 +179,7 @@ class LocalDisk(override val id: String, override val label: String, val root: F
     override fun list(path: String): List<RemoteItem> {
         val folder = file(path)
         val files = folder.listFiles()
-            ?: throw IOException(if (folder.isDirectory) "Android no deja leer esta carpeta" else "La carpeta ya no existe")
+            ?: throw if (folder.isDirectory) IOException("Android no deja leer esta carpeta") else FolderGone()
         return files.filter { !(path.isEmpty() && it.name == LocalTrash.FOLDER) && !it.name.startsWith(PART) }.map {
             val isDir = it.isDirectory
             RemoteItem(

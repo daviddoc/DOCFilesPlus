@@ -239,6 +239,50 @@ fun appTests() {
         check(help.shots.size == help.shots.toSet().size)
         check(help.shots.map { "$it.webp" }.toSet() == folder.list()!!.filter { it.endsWith(".webp") }.toSet()) { "capturas que faltan o sobran" }
     }
+    test("carpeta borrada desde otro sitio: se sube a la primera que exista") {
+        // Un sitio inventado que recuerda las carpetas, como las nubes.
+        class Cloud(var folders: Set<String>, var broken: Map<String, String> = emptyMap(), val google: Boolean = false) : Disk {
+            override val id = "nube"
+            override val label = "Nube"
+            var known = folders
+            override fun forget(): Boolean { known = folders; return true }
+            override fun list(path: String): List<RemoteItem> {
+                broken[path]?.let { throw java.io.IOException(it) }
+                if (path.isNotEmpty() && path !in folders) {
+                    if (path in known) { if (google) return emptyList() else throw java.io.IOException("couldn't list files: itemNotFound: Item does not exist") }
+                    throw java.io.IOException("directory not found")
+                }
+                return folders.filter { Paths.parent("nube:$it") == "nube:$path" }.map { RemoteItem(Paths.name("nube:$it"), "nube:$it", true, -1, "") }
+            }
+            override fun makeFolder(path: String) = error("")
+            override fun duplicate(path: String, isDir: Boolean, to: String, watch: Watch) = error("")
+            override fun move(path: String, isDir: Boolean, to: String) = error("")
+            override fun remove(path: String, isDir: Boolean) = error("")
+            override fun fetch(path: String, to: File, watch: Watch) = error("")
+            override fun store(from: File, to: String, watch: Watch) = error("")
+        }
+        val all = setOf("a", "a/b", "a/b/c", "z")
+        for (google in listOf(false, true)) for (fresh in listOf(true, false)) {
+            fun after(left: Set<String>, broken: Map<String, String> = emptyMap()) =
+                Cloud(all, google = google).also { it.folders = left; it.broken = broken }.let { Nearest.read(it, "nube:a/b/c", fresh) }
+            after(all).let { check(it.path == "nube:a/b/c" && it.gone == null) }
+            after(all - "a/b/c").let { check(it.path == "nube:a/b" && it.gone == "nube:a/b/c") { it.path } }
+            after(setOf("a", "z")).let { check(it.path == "nube:a" && it.gone == "nube:a/b") { it.path } }
+            after(setOf("z")).let { check(it.path == "nube:" && it.gone == "nube:a" && it.items.size == 1) { it.path } }
+            // Un fallo de red, en la carpeta o al subir, no es un borrado.
+            for (bad in listOf(mapOf("a/b/c" to "i/o timeout"), mapOf("a/b" to "i/o timeout"))) {
+                val left = if ("a/b/c" in bad) all else all - "a/b/c"
+                check(runCatching { after(left, bad) }.isFailure) { "$bad" }
+            }
+            // La de arriba dice que sigue ahí: se enseña el error y no se mueve.
+            check(runCatching { after(all, mapOf("a/b/c" to "directory not found")) }.isFailure)
+            check(runCatching { after(emptySet(), mapOf("" to "directory not found")) }.isFailure)
+        }
+        val d = java.nio.file.Files.createTempDirectory("falta").toFile()
+        File(d, "uno").mkdirs()
+        Nearest.read(LocalDisk("movil", "Móvil", d), "movil:uno/dos/tres", true).let { check(it.path == "movil:uno" && it.gone == "movil:uno/dos") }
+        d.deleteRecursively()
+    }
     test("borrar para siempre: carpetas enteras, sin seguir los enlaces") {
         val d = java.nio.file.Files.createTempDirectory("borrar").toFile()
         File(d, "fuera").mkdirs(); File(d, "fuera/a.txt").writeText("queda")

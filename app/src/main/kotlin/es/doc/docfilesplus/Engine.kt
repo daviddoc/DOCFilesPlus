@@ -57,6 +57,11 @@ object Engine {
         throw EngineException(e.message ?: "No se ha podido sustituir el archivo")
     }
 
+    /** Si falla, se verá al leer la carpeta. */
+    fun forget(fs: String) {
+        runCatching { Bridge.forget(fs) }
+    }
+
     fun previousName(path: String): String = Bridge.previousName(path)
 
     fun listRar(archive: File, password: String?): List<Archives.Entry> {

@@ -302,17 +302,42 @@ object Browser {
         errors.remove(folder)
         changed()
         listers.execute {
-            val result = runCatching { Disks.list(folder) }
+            val result = runCatching { Disks.nearest(folder, force) }
             main.post {
                 loading.remove(folder)
                 result.onSuccess {
-                    lists[folder] = System.currentTimeMillis() to it
-                    prune(folder, it)
+                    lists[it.path] = System.currentTimeMillis() to it.items
+                    it.gone?.let { gone -> climb(gone, it.path) }
+                    prune(it.path, it.items)
                 }
                     .onFailure { errors[folder] = Session.explain(it) }
                 changed()
             }
         }
+    }
+
+    /** Han borrado [gone] desde otro sitio: las pestañas que estaban dentro pasan a [to]. Los favoritos no se tocan. */
+    private fun climb(gone: String, to: String) {
+        unmark(gone)
+        lists.keys.filter { Paths.inside(it, gone) }.forEach { lists.remove(it); errors.remove(it) }
+        var moved = false
+        for (side in sides.indices) on(side) {
+            val seen = Paths.inside(path, gone)
+            for (t in tabs) {
+                t.back.removeAll { Paths.inside(it, gone) }
+                if (Paths.inside(t.path, gone)) {
+                    t.path = to
+                    moved = true
+                }
+            }
+            if (seen) {
+                selection = null
+                closeFilter()
+            }
+        }
+        if (!moved) return
+        keepTabs()
+        snack = Snack("«${Paths.name(gone)}» ya no existe. Estás en «${Disks.label(to)}»", null)
     }
 
     /** Lo que ya no está en la carpeta deja de estar seleccionado, lo haya quitado quien lo haya quitado. */

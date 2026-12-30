@@ -838,6 +838,28 @@ def _():
     ok("y no abre ni selecciona nada", find("vistas") and find("seleccionado", part=True, wait=1) is None)
 
 
+def pull():
+    """Tira de la lista hacia abajo."""
+    w, h = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
+    sh(f"input swipe {w // 2} {h // 3} {w // 2} {h * 3 // 4} 500")
+
+
+@step("carpeta-borrada-fuera")
+def _():
+    """Otro programa borra la carpeta abierta y la que la contiene."""
+    sh(f"mkdir -p {BASE}/fuera1/fuera2/fuera3; echo x > {BASE}/fuera1/fuera2/fuera3/dentro.md")
+    pruebas()
+    for n in ["fuera1", "fuera2", "fuera3"]:
+        tap(n)
+    assert find("dentro.md")
+    sh(f"rm -r {BASE}/fuera1/fuera2")
+    pull()
+    ok("dice qué carpeta falta", find("«fuera2» ya no existe", part=True, wait=10), str([x["text"] for x in nodes() if x["text"]]))
+    ok("ya no enseña lo borrado", find("dentro.md", wait=1) is None)
+    shot("carpeta-borrada-fuera-aviso")
+    sh(f"rm -r {BASE}/fuera1")
+
+
 @step("ordenar-y-agrupar")
 def _():
     pruebas()
@@ -2037,6 +2059,31 @@ def _():
     ok("no borra sin confirmar", os.path.exists("/srv/ftp/carpeta/cuatro.md"))
     tap("Borrar", last=True)
     ok("borra al confirmar", until(lambda: os.listdir("/srv/ftp") == [], 40), str(os.listdir("/srv/ftp")))
+
+
+@step("carpeta-borrada-en-servidor")
+def _():
+    for name, root in [("MiSMB", "/srv/smb"), ("MiFTP", "/srv/ftp")]:
+        subprocess.run(f"sudo mkdir -p {root}/lejos1/lejos2/lejos3; sudo touch {root}/lejos1/lejos2/lejos3/dentro.md; sudo chown -R prueba {root}/lejos1", shell=True, check=True)
+        server(name)
+        for n in ["lejos1", "lejos2", "lejos3"]:
+            tap(n, wait=20)
+        assert find("dentro.md", wait=20)
+        subprocess.run(f"sudo rm -r {root}/lejos1/lejos2", shell=True, check=True)
+        pull()
+        ok(f"{name}: sube a la primera que existe y lo dice", find("«lejos2» ya no existe", part=True, wait=30), str([x["text"] for x in nodes() if x["text"]]))
+        ok(f"{name}: ya no enseña lo borrado", find("dentro.md", wait=1) is None)
+        shot("carpeta-borrada-" + name)
+        subprocess.run(f"sudo rm -r {root}/lejos1", shell=True, check=True)
+    # Con el servidor apagado no se mueve de la carpeta.
+    subprocess.run("sudo mkdir -p /srv/smb/lejos4; sudo touch /srv/smb/lejos4/dentro.md; sudo chown -R prueba /srv/smb/lejos4", shell=True, check=True)
+    server("MiSMB")
+    tap("lejos4", wait=20)
+    assert find("dentro.md", wait=20)
+    subprocess.run("sudo systemctl stop smbd", shell=True, check=True)
+    pull()
+    ok("sin red no se da por borrada", find("ya no existe", part=True, wait=15) is None and find("lejos4"))
+    subprocess.run("sudo systemctl start smbd; sudo rm -r /srv/smb/lejos4", shell=True, check=True)
 
 
 # Los casos en los que se podría perder algo: se provocan a mitad de la operación.

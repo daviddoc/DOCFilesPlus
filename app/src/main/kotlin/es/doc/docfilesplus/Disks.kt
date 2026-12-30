@@ -13,6 +13,7 @@ import java.io.IOException
 open class CloudStore(override val id: String, override val label: String, private val drive: HashedDrive) : Disk {
 
     override fun list(path: String) = drive.list(path).map { it.copy(path = "$id:${it.path}") }
+    override fun forget() = drive.forget().let { true }
     override fun makeFolder(path: String) = drive.makeFolder(path)
     override fun duplicate(path: String, isDir: Boolean, to: String, watch: Watch) {
         watch.check()
@@ -166,6 +167,7 @@ object Disks {
     /** No está en el dispositivo: para editarlo hace falta una copia de trabajo. */
     fun isRemote(path: String) = isCloud(path) || isNet(path)
     fun list(path: String) = of(path).list(Paths.raw(path))
+    fun nearest(path: String, fresh: Boolean) = Nearest.read(of(path), path, fresh)
     fun names(path: String) = of(path).names(Paths.raw(path))
 
     /** Nombre corto de una carpeta y ruta que se enseña. */

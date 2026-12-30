@@ -33,6 +33,9 @@ abstract class Rclone {
         }
     }
 
+    /** Rclone recuerda qué carpeta era cada ruta, aunque después la borren o la muevan desde otro equipo. */
+    fun forget() = Engine.forget(fs)
+
     fun makeFolder(path: String) {
         Engine.call("operations/mkdir", JSONObject().put("fs", fs).put("remote", path))
     }

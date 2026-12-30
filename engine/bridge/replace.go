@@ -80,6 +80,19 @@ func Replace(fsPath, temp, dest string, overwrite bool) error {
 	return nil
 }
 
+// Forget olvida qué carpeta era cada ruta. Las nubes las recuerdan por su identificador,
+// y siguen usándolo aunque la carpeta se haya borrado o movido desde otro equipo.
+func Forget(fsPath string) error {
+	f, err := cache.Get(context.Background(), fsPath)
+	if err != nil {
+		return err
+	}
+	if flush := f.Features().DirCacheFlush; flush != nil {
+		flush()
+	}
+	return nil
+}
+
 // PreviousName es el nombre provisional de dest. Si hay un corte a mitad, permite recuperarlo.
 func PreviousName(dest string) string {
 	dir, base := path.Split(dest)
