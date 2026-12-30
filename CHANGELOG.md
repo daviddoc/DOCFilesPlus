@@ -4,6 +4,8 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ## [Sin publicar]
 
+## [1.10.0] - 2026-12-30
+
 ### Nuevas funcionalidades
 
 - **Dos paneles en la tableta,** cada uno con sus pestañas, su ruta y su vista: uno encima del otro en vertical y lado a lado en horizontal. Lo seleccionado se copia o se mueve al otro con un botón, o arrastrándolo. Se puede volver a un solo panel desde ⋮.
