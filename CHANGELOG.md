@@ -4,6 +4,8 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ## [Sin publicar]
 
+## [1.11.0] - 2026-12-30
+
 ### Nuevas funcionalidades
 
 - **Comprimir en partes** («.zip.001», «.7z.001»…) del tamaño que quieras, con el mismo formato que en DOCFiles de escritorio.
