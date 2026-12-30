@@ -179,6 +179,9 @@ object Browser {
     /** Bytes por segundo de las copias en marcha. */
     var speed = 0L
         private set
+    /** Segundos que lleva la copia sin avanzar, a partir de treinta; 0 si avanza. */
+    var stalled = 0L
+        private set
     /** Bytes ya terminados de lo que hay en marcha, de copiar y de comprimidos. */
     private val finished = longArrayOf(0, 0)
     private fun side(kind: Kind) = if (kind.zips) 1 else 0
@@ -902,6 +905,7 @@ object Browser {
         if (first) {
             paused = false
             speed = 0
+            stalled = 0
             measure()
         }
         noteMoving()
@@ -941,6 +945,7 @@ object Browser {
         var last = -1L
         var at = 0L
         var smooth = 0.0
+        var moved = System.nanoTime()
         val running = java.util.concurrent.atomic.AtomicBoolean(true)
         while (running.get()) {
             Thread.sleep(500)
@@ -952,6 +957,9 @@ object Browser {
                 val rate = (now - last) * 1e9 / (time - at)
                 smooth = if (smooth == 0.0) rate else smooth * 0.7 + rate * 0.3
             }
+            // En pausa o calculando no hay nada que esperar.
+            if (now < 0 || now != last || paused) moved = time
+            val still = (time - moved) / 1_000_000_000
             last = now
             at = time
             main.post {
@@ -959,6 +967,7 @@ object Browser {
                     if (now >= 0 && row.total > 0) row.done = minOf(maxOf(now - row.from, row.done), row.total)
                 }
                 speed = smooth.toLong()
+                stalled = if (still >= 30 && moving.isNotEmpty()) still else 0
                 if (moving.isEmpty()) running.set(false) else onProgress?.invoke()
             }
         }

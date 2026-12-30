@@ -289,6 +289,7 @@ class NetDrive(private val server: Server, name: String = server.id) : Rclone(),
     fun put(source: File, path: String, overwrite: Boolean) {
         server.sameCertificate()
         val temp = Paths.join(Paths.parent(path), PART + UUID.randomUUID().toString().take(8))
+        uploading += Paths.name(temp)
         var placed = false
         try {
             val sha = Syncer.sha256(source)
@@ -298,6 +299,7 @@ class NetDrive(private val server: Server, name: String = server.id) : Rclone(),
             placed = true
         } finally {
             if (!placed) runCatching { remove(temp, false) }
+            uploading -= Paths.name(temp)
         }
     }
 
@@ -306,6 +308,7 @@ class NetDrive(private val server: Server, name: String = server.id) : Rclone(),
      * Devuelve los que se han dejado por haber cambiado.
      */
     fun removeCopied(path: String, isDir: Boolean, copied: List<String>): List<String> {
+        server.sameCertificate()
         val changed = copied.filter { file ->
             val was = downloaded.remove(fs + file)
             val now = info(file) ?: return@filter false
@@ -318,6 +321,9 @@ class NetDrive(private val server: Server, name: String = server.id) : Rclone(),
     companion object {
         /** Sin punto delante: algunos servidores FTP ocultan esos nombres y no se podrían comprobar. */
         const val PART = "docfiles-parte-"
+
+        /** Las que se están subiendo ahora. Cualquier otra que aparezca es el resto de una que se cortó, y se enseña. */
+        val uploading: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
         /** Tamaño y fecha de cada archivo en el momento de descargarlo. */
         private val downloaded = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
@@ -343,19 +349,29 @@ class NetDisk(server: Server) : Disk {
 
     override fun list(path: String): List<RemoteItem> {
         probe()
-        return drive.list(path).filter { !it.name.startsWith(NetDrive.PART) }.map { it.copy(path = "$id:${it.path}") }
+        return drive.list(path).filter { it.name !in NetDrive.uploading }.map { it.copy(path = "$id:${it.path}") }
     }
-    override fun makeFolder(path: String) = drive.makeFolder(path)
+    override fun makeFolder(path: String) {
+        probe()
+        drive.makeFolder(path)
+    }
     override fun duplicate(path: String, isDir: Boolean, to: String, watch: Watch) {
         watch.check()
+        probe()
         // Algunos FTP dan un error que Rclone no entiende si la carpeta de destino no existe.
         if (isDir) drive.makeFolder(to)
         drive.steady { drive.duplicate(path, isDir, to) }
     }
-    override fun move(path: String, isDir: Boolean, to: String) = drive.move(path, isDir, to)
+    override fun move(path: String, isDir: Boolean, to: String) {
+        probe()
+        drive.move(path, isDir, to)
+    }
 
     /** Aquí no hay papelera. */
-    override fun remove(path: String, isDir: Boolean) = drive.remove(path, isDir)
+    override fun remove(path: String, isDir: Boolean) {
+        probe()
+        drive.remove(path, isDir)
+    }
 
     override fun fetch(path: String, to: File, watch: Watch) {
         if (to.exists()) throw IOException("Ya existe «${to.name}»")

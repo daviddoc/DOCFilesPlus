@@ -6,7 +6,13 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ### Mejoras
 
+- Si una copia lleva 30 segundos sin avanzar, lo avisa y sigue intentándolo.
+- Los restos «docfiles-parte-…» de una subida cortada se ven en el servidor, para poder borrarlos.
 - Capturas de la ayuda al día.
+
+### Correcciones de errores
+
+- El certificado de un servidor se comprueba también antes de crear, duplicar, mover, cambiar el nombre y borrar.
 
 ## [1.11.0] - 2026-12-30
 

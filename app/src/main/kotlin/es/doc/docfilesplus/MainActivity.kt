@@ -44,6 +44,7 @@ import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -180,7 +181,14 @@ class MainActivity : Screen(bare = true) {
         super.onStart()
         Session.onChange = ::render
         Browser.onChange = ::render
-        Browser.onProgress = ::renderClips
+        Browser.onProgress = {
+            // Se avisa una vez; la espera no se acorta, para no cortar subidas buenas en redes lentas.
+            if (Browser.stalled > 0 && !warnedStall) {
+                Toast.makeText(this, "La copia no avanza: puede que el servidor no responda. Se sigue intentando.", Toast.LENGTH_LONG).show()
+            }
+            warnedStall = Browser.stalled > 0
+            renderClips()
+        }
         Update.listeners.add(updateChanged)
         Update.check(this)
         Work.listeners.add(workChanged)
@@ -962,7 +970,7 @@ class MainActivity : Screen(bare = true) {
                 "${Browser.percent(unzip)} %",
                 if (speed > 0) "${speed(speed)}" else null,
                 if (speed > 0 && rest > 0) "quedan ${duration(rest / speed)}" else null,
-            ).joinToString("   ·   "))
+            ).joinToString("   ·   ") + if (Browser.stalled > 0 && !Browser.paused) "\nSin avanzar desde hace ${duration(Browser.stalled)}: puede que el servidor no responda." else "")
             for ((row, views) in open.live) {
                 views.second.progress = row.percent
                 views.first.write(when {
@@ -975,6 +983,8 @@ class MainActivity : Screen(bare = true) {
             }
         }
     }
+
+    private var warnedStall = false
 
     private fun speed(bytes: Long) = String.format(java.util.Locale.getDefault(), "%.1f MB/s", bytes / 1e6)
     private fun duration(seconds: Long) = when {

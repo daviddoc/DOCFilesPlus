@@ -367,6 +367,12 @@ Cuando hay una versión nueva sale una franja sobre la lista. Tócala para ver s
 ## La nube naranja no se quita
 Comprueba que hay conexión y que el servidor está encendido. Un NAS de casa no se alcanza desde fuera: el cambio esperará a que vuelvas. No hace falta que hagas nada más.
 
+## Si se corta una subida a un servidor
+
+- A los 30 segundos sin avanzar, la app avisa. Sigue intentándolo unos minutos antes de darlo por fallido; puedes cancelar.
+- El original se queda donde estaba.
+- En el servidor puede quedar un archivo «docfiles-parte-…», que es la copia a medias. Si nadie está subiendo nada, puedes borrarlo después de comprobar que tu original está bien. La app no lo borra sola.
+
 ## Las subidas tardan con la pantalla apagada
 Algunos móviles frenan las apps en segundo plano. En los ajustes de Android, busca DOCFiles+ → Batería y elige «Sin restricciones».
 
