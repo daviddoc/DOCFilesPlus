@@ -4,6 +4,8 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ## [Sin publicar]
 
+## [1.11.1] - 2026-12-30
+
 ### Mejoras
 
 - Si una copia lleva 30 segundos sin avanzar, lo avisa y sigue intentándolo.
