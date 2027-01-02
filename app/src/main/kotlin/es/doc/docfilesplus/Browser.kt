@@ -48,7 +48,7 @@ object Browser {
 
     class Snack(val text: String, val undo: (() -> Unit)?)
     /** Un comprimido que pide contraseña. */
-    class Locked(val item: RemoteItem, val again: Boolean, val enter: Boolean = false, val to: String = "", val keep: Boolean = false, val check: Boolean = false)
+    class Locked(val item: RemoteItem, val again: Boolean, val enter: Boolean = false, val to: String = "", val keep: Boolean = false, val check: Boolean = false, val discard: Boolean = false)
     /** APK guardados desde Aplicaciones, y lo que no se haya podido guardar. */
     class Saved(val folder: String, val items: List<RemoteItem>, val problems: List<String>)
     /** Un comprimido con varios elementos sin una carpeta que los reúna. [apart]: en una carpeta con su nombre. */
@@ -56,7 +56,13 @@ object Browser {
     class Loose(val bundles: List<Bundle>, val go: () -> Unit, val cancel: () -> Unit)
 
     /** Lo extraído de [item] que espera en una carpeta de paso, o que ya está en su sitio si [staged] es falso. */
-    private class Out(val path: String, val isDir: Boolean, val staged: Boolean, val loose: Boolean = false)
+    private class Out(
+        val path: String, val isDir: Boolean, val staged: Boolean, val loose: Boolean = false,
+        /** Lo que no ha podido salir. */
+        val left: List<String> = emptyList(),
+        /** El comprimido, con todas sus partes, si hay que borrarlo cuando todo esté en su sitio. */
+        val discard: List<RemoteItem> = emptyList(),
+    )
 
     /** Lo que ya existe en el destino. La pantalla cambia lo elegido en cada uno y llama a [go] o a [cancel]. */
     class Clash(val folder: String, val conflicts: List<Conflict>, val go: () -> Unit, val cancel: () -> Unit)
@@ -370,16 +376,21 @@ object Browser {
         found?.let { list -> return list.filter { it.path !in leaving } }
         val source = lists[path]?.second.orEmpty()
         // Se repinta muchas veces con la misma carpeta: solo se ordena cuando cambia algo de lo que manda.
-        val rest = listOf(Prefs.version, Prefs.showHidden, filter, leaving.toSet(), LocalDate.now())
+        val photos = Prefs.isByPhoto(path)
+        val rest = listOf(Prefs.version, if (photos) Photos.version else 0, Prefs.showHidden, filter, leaving.toSet(), LocalDate.now())
         sorted[path]?.takeIf { it.source === source && it.rest == rest }?.let { return it.result }
+        if (photos) Photos.read(source) { changed() }
         val pins = Prefs.pins[path].orEmpty()
         val query = filter?.let(::Query)
         val list = source.filter { it.path !in leaving && (Prefs.showHidden || !it.name.startsWith(".")) && (query == null || query.matches(it)) }
-        val result = Days.order(list, Prefs.sortOf(path), Prefs.isAscending(path), Prefs.isGrouped(path), Prefs.foldersFirst, pins, foldersByName = Prefs.foldersByName)
+        val result = Days.order(list, Prefs.sortOf(path), Prefs.isAscending(path), Prefs.isGrouped(path), Prefs.foldersFirst, pins, foldersByName = Prefs.foldersByName, time = ::timeOf)
         if (sorted.size > 3) sorted.clear()
         sorted[path] = Sorted(source, rest, result)
         return result
     }
+
+    /** La fecha con la que va [item] en su carpeta. */
+    fun timeOf(item: RemoteItem) = if (Prefs.isByPhoto(Paths.parent(item.path))) Photos.time(item) else item.time
 
     private class Sorted(val source: List<RemoteItem>, val rest: List<Any?>, val result: List<RemoteItem>)
     private val sorted = HashMap<String, Sorted>()
@@ -833,7 +844,7 @@ object Browser {
         }
     }
 
-    private fun transfer(context: Context, list: List<Clip>, to: String, conflicts: List<Conflict> = emptyList(), after: () -> Unit = {}) {
+    private fun transfer(context: Context, list: List<Clip>, to: String, conflicts: List<Conflict> = emptyList(), discard: List<RemoteItem> = emptyList(), after: () -> Unit = {}) {
         if (list.isEmpty()) return after()
         val byPath = conflicts.associateBy { it.from.path }
         val app = context.applicationContext
@@ -895,18 +906,22 @@ object Browser {
             if (done.isNotEmpty()) {
                 val replaced = done.count { it.second.replaced }
                 val word = if (zips) "Extraído" else if (done.all { it.first.move }) "Movido" else if (done.none { it.first.move }) "Copiado" else "Pegado"
-                val text = "$word en ${Disks.label(to)}: ${count(done.size)}" + (if (replaced > 0) ", ${plural(replaced, "sobrescrito")}" else "") + (if (skipped > 0) ", ${plural(skipped, "omitido")}" else "")
-                val back = {
+                // El comprimido solo se borra si todo lo suyo está ya en su sitio, y nada de eso ha ocupado el suyo.
+                val lasting = replaced > 0 && Disks.isRemote(to)
+                val whole = discard.isNotEmpty() && problems.isEmpty() && back.isEmpty() && skipped == 0 && !lasting && done.none { d -> discard.any { it.path.equals(d.second.to, true) } }
+                val text = "$word en ${Disks.label(to)}: ${count(done.size)}" + (if (discard.isNotEmpty() && !whole) ", sin borrar el comprimido" else "") + (if (replaced > 0) ", ${plural(replaced, "sobrescrito")}" else "") + (if (skipped > 0) ", ${plural(skipped, "omitido")}" else "")
+                val undo = {
                     val (moved, copied) = done.partition { it.first.move && !Disks.isStaged(it.second.from.path) }
                     if (moved.isNotEmpty()) undo(app, moved.map { it.second }, true, emptied)
                     if (copied.isNotEmpty()) undo(app, copied.map { it.second }, false)
                 }
                 // Sin papelera, deshacer una copia la borra para siempre: solo se ofrece en el momento.
                 snack = when {
+                    whole -> discarded(app, discard, text, undo)
                     // Lo sustituido fuera del dispositivo no se puede traer de vuelta desde aquí.
-                    replaced > 0 && Disks.isRemote(to) -> Snack(if (Disks.hasTrash(to)) "$text. El anterior está en la papelera de ${Disks.find(to)?.label}" else text, null)
-                    Disks.hasTrash(to) || done.all { it.first.move } -> undoable(text, back)
-                    else -> Snack(text, back)
+                    lasting -> Snack(if (Disks.hasTrash(to)) "$text. El anterior está en la papelera de ${Disks.find(to)?.label}" else text, null)
+                    Disks.hasTrash(to) || done.all { it.first.move } -> undoable(text, undo)
+                    else -> Snack(text, undo)
                 }
             } else if (skipped > 0 && problems.isEmpty() && back.isEmpty()) {
                 snack = Snack("No se ha cambiado nada: ${plural(skipped, "omitido")}", null)
@@ -1067,7 +1082,7 @@ object Browser {
         // Primero lo más hondo: así las rutas siguen valiendo al cambiar también sus carpetas.
         val changes = Rename.deepest(lines)
         if (changes.isEmpty()) return
-        val steps = Rename.steps(changes) { "${LocalDisk.PART}${UUID.randomUUID().toString().take(8)}" }
+        val steps = Rename.steps(changes) { Parts.step(it.name) }
         finishDeletion(context)
         selection = null
         watched("Cambiando ${changes.size} nombres", context, { runSteps(app, steps, it) }) {
@@ -1219,19 +1234,24 @@ object Browser {
         snack = if (Disks.hasTrash(targets[0])) undoable(text, back) else Snack(text, back)
     }
 
+    /** Todas las partes de un comprimido, empezando por la que se abre. */
+    private fun archiveParts(item: RemoteItem): List<RemoteItem> {
+        // Un «.rar» o un «.zip» pueden ser el principio o el final de un juego: solo se sabe mirando la carpeta.
+        if (Archives.volume(item.name) != null || Paths.extension(item.name) in setOf("rar", "zip")) {
+            val folder = Disks.folderOf(item.path)
+            val there = runCatching { Disks.list(folder).filter { !it.isDir }.associateBy { it.name } }.getOrNull()
+            if (there != null && item.name in there) return Archives.family(item.name, there.keys).map(there::getValue)
+        }
+        return listOf(item)
+    }
+
     /**
      * El archivo por el que se abre un comprimido. Si está en el dispositivo, él mismo; si no, lo trae a [dir].
      * De uno dividido trae todas las partes, que tienen que estar juntas.
      */
     private fun archiveFile(context: Context, item: RemoteItem, dir: File, watch: Watch, size: (Long) -> Unit = {}): File {
         val disk = Disks.of(item.path)
-        var parts = listOf(item)
-        // Un «.rar» o un «.zip» pueden ser el principio o el final de un juego: solo se sabe mirando la carpeta.
-        if (Archives.volume(item.name) != null || Paths.extension(item.name) in setOf("rar", "zip")) {
-            val folder = Disks.folderOf(item.path)
-            val there = runCatching { Disks.list(folder).filter { !it.isDir }.associateBy { it.name } }.getOrNull()
-            if (there != null && item.name in there) parts = Archives.family(item.name, there.keys).map(there::getValue)
-        }
+        val parts = archiveParts(item)
         disk.file(Paths.raw(parts[0].path))?.let { return it }
         dir.mkdirs()
         size(parts.sumOf { maxOf(it.size, 0) })
@@ -1257,14 +1277,15 @@ object Browser {
                 val inflated = if (rar) Engine.rarSize(archive, password) else Archives.size(archive, password)
                 row.total = if (inflated <= 0) 0 else counted(watch) - row.from + inflated
                 if (rar) Engine.testRar(archive, password, watch) else Archives.test(archive, password, watch)
-                true
+                Archives.leftOf(if (rar) Engine.listRar(archive, password) else Archives.list(archive, password), archive.name)
             } catch (e: BadPassword) {
-                false
+                null
             } finally {
                 temp.deleteRecursively()
             }
-        }) { fine ->
-            if (fine) alert = "Comprobado" to "«${item.name}» está bien: se puede extraer entero."
+        }) { left ->
+            if (left != null && left.isNotEmpty()) alert = "Comprobado" to "No está dañado, pero no se puede extraer entero.\n\n${Archives.tellLeft(item.name, left)}"
+            else if (left != null) alert = "Comprobado" to "«${item.name}» está bien: se puede extraer entero."
             else ask(Locked(item, password != null, check = true))
             changed()
         }
@@ -1301,6 +1322,7 @@ object Browser {
                 Disks.archives[made.id] = made
                 // Se abre en el panel donde se tocó, aunque ya se esté en el otro.
                 on(from) { go("${made.id}:") }
+                if (made.left.isNotEmpty()) alert = "No se puede sacar todo" to Archives.tellLeft(item.name, made.left)
                 changed()
             }
         }
@@ -1355,15 +1377,18 @@ object Browser {
         when {
             password != null && question.check -> verify(context, question.item, password)
             password != null && question.enter -> enter(context, question.item, password)
-            password != null -> extract(context, listOf(question.item), question.to, password, question.keep)
+            password != null -> extract(context, listOf(question.item), question.to, password, question.keep, question.discard)
             question.keep -> clips.add(0, Clip(question.item, false, unzip = true))
         }
         questions.removeFirstOrNull()?.let(::ask)
         changed()
     }
 
-    /** Extrae cada uno en la carpeta donde está o todos en [to]. Con [keep], el que no se pueda se queda en el icono de extraer. */
-    fun extract(context: Context, items: List<RemoteItem>, to: String? = null, password: String? = null, keep: Boolean = items.size > 1) {
+    /**
+     * Extrae cada uno en la carpeta donde está o todos en [to]. Con [keep], el que no se pueda se queda en el icono de
+     * extraer. Con [discard], el comprimido va a la papelera, pero solo si ha salido todo y está ya en su sitio.
+     */
+    fun extract(context: Context, items: List<RemoteItem>, to: String? = null, password: String? = null, keep: Boolean = items.size > 1, discard: Boolean = false) {
         if (items.isEmpty()) return
         val app = context.applicationContext
         finishDeletion(context)
@@ -1372,7 +1397,7 @@ object Browser {
         enqueue(rows.map { it.first })
         val label = if (items.size == 1) "Extrayendo «${items[0].name}»" else "Extrayendo ${items.size} archivos"
         watched(label, context, mover, { watch ->
-            val made = ArrayList<Triple<String, String, Boolean>>()
+            val made = ArrayList<Pair<String, Out>>()
             val staged = ArrayList<Pair<String, Out>>()
             val locks = ArrayList<Locked>()
             val back = ArrayList<RemoteItem>()
@@ -1382,11 +1407,14 @@ object Browser {
                 counting = watch
                 if (watch.cancelled) back += item else runCatching {
                     watch.check()
-                    val out = unpack(app, item, row, password, watch)
+                    val out = unpack(app, item, row, password, discard, watch)
                     when {
-                        out == null -> locks += Locked(item, password != null, to = row.to, keep = keep)
+                        out == null -> locks += Locked(item, password != null, to = row.to, keep = keep, discard = discard)
                         out.staged -> staged += row.to to out
-                        else -> made += Triple(row.to, out.path, out.isDir)
+                        else -> made += row.to to out
+                    }
+                    if (out != null && out.left.isNotEmpty()) {
+                        problems += Archives.tellLeft(item.name, out.left) + if (discard) "\n\nEl comprimido no se ha borrado." else ""
                     }
                 }.onFailure {
                     back += item
@@ -1432,7 +1460,8 @@ object Browser {
             }
             findConflicts(context, groups.toList(), ::giveBack) { conflicts ->
                 for ((to, items) in groups) {
-                    transfer(context, items.map { Clip(it, move = true, unzip = true) }, to, conflicts) { dropStaged(items.map { Paths.place(it.path) }.distinct()) }
+                    val discard = staged.filter { it.first == to }.flatMap { it.second.discard }
+                    transfer(context, items.map { Clip(it, move = true, unzip = true) }, to, conflicts, discard) { dropStaged(items.map { Paths.place(it.path) }.distinct()) }
                 }
             }
         }
@@ -1442,25 +1471,62 @@ object Browser {
         }
     }
 
-    private fun extracted(context: Context, made: List<Triple<String, String, Boolean>>, locks: List<Locked>, back: List<RemoteItem>, problems: List<String>, keep: Boolean) {
+    private fun extracted(context: Context, made: List<Pair<String, Out>>, locks: List<Locked>, back: List<RemoteItem>, problems: List<String>, keep: Boolean) {
         if (keep) clips.addAll(0, back.map { Clip(it, false, unzip = true) })
         locks.forEach(::ask)
-        if (made.size == 1) {
-            made(context, made[0].first, made[0].second, made[0].third, "Extraído en")
-        } else if (made.isNotEmpty()) {
+        if (made.isNotEmpty()) {
             val folders = made.map { it.first }.toSet()
             refresh(folders.toList())
-            val text = "Extraídos" + (folders.singleOrNull()?.let { " en ${Disks.label(it)}" } ?: "") + ": ${made.size} archivos"
-            val undo = { undo(context, made.map { (_, target, isDir) -> Done(RemoteItem(Paths.name(target), target, isDir, 0, ""), target) }, false) }
-            snack = if (made.all { Disks.hasTrash(it.second) }) undoable(text, undo) else Snack(text, undo)
+            val text = if (made.size == 1) "Extraído en «${Paths.name(made[0].second.path)}»"
+            else "Extraídos" + (folders.singleOrNull()?.let { " en ${Disks.label(it)}" } ?: "") + ": ${made.size} archivos"
+            val undo = { undo(context, made.map { (_, out) -> Done(RemoteItem(Paths.name(out.path), out.path, out.isDir, 0, ""), out.path) }, false) }
+            val discard = made.flatMap { it.second.discard }
+            snack = if (discard.isNotEmpty()) discarded(context, discard, text, undo)
+            else if (made.all { Disks.hasTrash(it.second.path) }) undoable(text, undo) else Snack(text, undo)
         } else if (back.isNotEmpty() && problems.isEmpty()) {
             snack = Snack(if (keep) "Cancelado. Lo que falta sigue en el icono de extraer" else "Cancelado", null)
         }
         report(problems)
     }
 
+    /** Lo extraído ya está en su sitio: manda los comprimidos a la papelera. «Deshacer» devuelve las dos cosas. */
+    private fun discarded(context: Context, items: List<RemoteItem>, text: String, back: () -> Unit): Snack {
+        val app = context.applicationContext
+        // En una nube no se puede traer nada de la papelera: se espera unos segundos, como al borrar.
+        finishDeletion(app)
+        val paths = items.map { it.path }
+        paths.forEach(::unmark)
+        leaving += paths
+        val task = Runnable { deleteNow(app, items) }
+        deletion = task
+        main.postDelayed(task, UNDO_MS)
+        return undoable("$text. ${if (items.size == 1) "El comprimido va" else "Los comprimidos van"} a la papelera") {
+            if (deletion === task) {
+                main.removeCallbacks(task)
+                deletion = null
+                leaving -= paths.toSet()
+                changed()
+                back()
+            } else {
+                // Ya está en la papelera. Del dispositivo se recupera; lo de una nube se dice.
+                watched("Deshaciendo", app, {
+                    items.mapNotNull { item ->
+                        val trash = (Disks.find(item.path) as? LocalDisk)?.trash
+                        val kept = trash?.latest(Paths.raw(item.path))
+                        if (kept == null) item.name else null.also { trash.restore(kept) }
+                    }
+                }) { lost ->
+                    refresh(items.map { Paths.parent(it.path) })
+                    // Sin el comprimido de vuelta, quitar lo extraído dejaría a la persona sin nada.
+                    if (lost.isEmpty()) back()
+                    else alert = "No se ha deshecho" to "El comprimido ya no se puede traer de vuelta desde aquí: búscalo en la papelera de ${Disks.find(items[0].path)?.label}. Lo extraído se queda como está.\n\n${lost.joinToString("\n")}"
+                }
+            }
+        }
+    }
+
     /** Extrae uno y dice dónde ha quedado, o null si pide contraseña. Si dentro hay más de un elemento, o su nombre ya está ocupado, espera en una carpeta de paso a que se pregunte. */
-    private fun unpack(app: Context, item: RemoteItem, row: Moving, password: String?, watch: Watch): Out? {
+    private fun unpack(app: Context, item: RemoteItem, row: Moving, password: String?, discard: Boolean, watch: Watch): Out? {
         val folder = row.to
         val disk = Disks.of(folder)
         val temp = File(app.cacheDir, "temporal-${UUID.randomUUID()}").apply { mkdirs() }
@@ -1471,14 +1537,19 @@ object Browser {
             val rar = Archives.isRar(archive)
             val inflated = if (rar) Engine.rarSize(archive, password) else Archives.size(archive, password)
             row.total = if (inflated <= 0) 0 else counted(watch) - row.from + inflated * (1 + if (disk.file(Paths.raw(folder)) != null) 0 else passes("${Disks.LOCAL}:", folder))
-            try {
-                if (rar) Engine.extractRar(archive, out, password, watch)
-                else Archives.extract(archive, out, password, watch)
+            val left = try {
+                if (rar) {
+                    Engine.extractRar(archive, out, password, watch)
+                    Archives.leftOf(Engine.listRar(archive, password), archive.name)
+                } else {
+                    Archives.extract(archive, out, password, watch)
+                }
             } catch (e: BadPassword) {
                 return null
             }
             val inside = out.listFiles().orEmpty()
-            if (inside.isEmpty()) throw EngineException("No hay nada que extraer")
+            if (inside.isEmpty()) throw EngineException(if (left.isEmpty()) "No hay nada que extraer" else "No se ha extraído nada.\n${Archives.tellLeft(item.name, left)}")
+            val whose = if (discard && left.isEmpty()) archiveParts(item) else emptyList()
             val single = inside.singleOrNull()
             val whole = single ?: out
             val name = single?.name ?: Archives.baseName(item.name)
@@ -1491,7 +1562,7 @@ object Browser {
                 }
                 Disks.staged[id] = LocalDisk(id, "", root)
                 origins[id] = item
-                return Out("$id:$name", File(root, name).isDirectory, staged = true, loose = single == null)
+                return Out("$id:$name", File(root, name).isDirectory, staged = true, loose = single == null, left = left, discard = whose)
             }
             val target = Paths.join(folder, name)
             val place = disk.file(Paths.raw(target))
@@ -1500,7 +1571,7 @@ object Browser {
             } else if (!whole.renameTo(place)) {
                 throw EngineException("No se ha podido crear «${place.name}»")
             }
-            Out(target, place?.isDirectory ?: whole.isDirectory, staged = false)
+            Out(target, place?.isDirectory ?: whole.isDirectory, staged = false, left = left, discard = whose)
         } finally {
             Parts.drop(out)
             temp.deleteRecursively()

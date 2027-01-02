@@ -239,7 +239,7 @@ object Rename {
      * hecho lo de dentro. Si un nombre nuevo lo tiene ahora otro de la lista (a pasa a b y b pasa a c,
      * o se intercambian), ese otro pasa antes por un nombre temporal.
      */
-    fun steps(lines: List<Line>, temporary: () -> String): List<Triple<RemoteItem, String, String>> =
+    fun steps(lines: List<Line>, temporary: (RemoteItem) -> String): List<Triple<RemoteItem, String, String>> =
         deepest(lines).groupBy { depth(it.item.path) }.values.flatMap { level(it, temporary) }
 
     /** Los que cambian, en el orden en que se hacen. */
@@ -247,7 +247,7 @@ object Rename {
 
     private fun depth(path: String) = path.count { it == '/' }
 
-    private fun level(changes: List<Line>, temporary: () -> String): List<Triple<RemoteItem, String, String>> {
+    private fun level(changes: List<Line>, temporary: (RemoteItem) -> String): List<Triple<RemoteItem, String, String>> {
         val current = changes.associateBy { it.item.path.lowercase() }
         val first = ArrayList<Triple<RemoteItem, String, String>>()
         val then = ArrayList<Triple<RemoteItem, String, String>>()
@@ -257,7 +257,7 @@ object Rename {
             // ¿Quiere alguien el nombre que este tiene ahora?
             val wanted = changes.any { it !== line && Paths.join(Paths.parent(it.item.path), it.name).equals(line.item.path, true) }
             if (wanted && current.containsKey(line.item.path.lowercase())) {
-                val step = Paths.join(folder, temporary())
+                val step = Paths.join(folder, temporary(line.item))
                 first += Triple(line.item, line.item.path, step)
                 then += Triple(line.item, step, target)
             } else {

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 
@@ -50,16 +51,18 @@ func ListRar(path, password string) (list string, err error) {
 		Dir      bool
 		Size     int64
 		Modified int64
+		// Por qué no se puede sacar, o nada.
+		Left string
 	}
 	entries := make([]entry, 0, len(files))
 	for _, f := range files {
 		if (f.Encrypted || f.HeaderEncrypted) && password == "" {
 			return "", errors.New(RarPassword)
 		}
-		if !f.IsDir && !f.Mode().IsRegular() {
-			continue
-		}
 		e := entry{Name: f.Name, Dir: f.IsDir, Size: f.UnPackedSize}
+		if !f.IsDir && !f.Mode().IsRegular() {
+			e.Left = "es un enlace"
+		}
 		if !f.ModificationTime.IsZero() {
 			e.Modified = f.ModificationTime.UnixMilli()
 		}
@@ -115,6 +118,8 @@ func ExtractRar(path, password, dest string) (err error) {
 	}
 	defer func() { _ = r.Close() }()
 	encrypted, files := false, 0
+	// Android no distingue mayúsculas: dos nombres que solo cambian en eso son el mismo.
+	seen := map[string]bool{}
 	for {
 		h, err := r.Next()
 		if errors.Is(err, io.EOF) {
@@ -129,9 +134,10 @@ func ExtractRar(path, password, dest string) (err error) {
 		}
 		files++
 		encrypted = encrypted || h.Encrypted || h.HeaderEncrypted
+		// Lo que no puede salir se salta: la lista dice qué es y por qué.
 		target, err := rarTarget(dest, h.Name)
 		if err != nil {
-			return err
+			continue
 		}
 		if h.IsDir {
 			if err := os.MkdirAll(target, 0o700); err != nil {
@@ -142,6 +148,11 @@ func ExtractRar(path, password, dest string) (err error) {
 		// Los enlaces podrían llevar fuera de la carpeta: no se crean.
 		if !h.Mode().IsRegular() {
 			continue
+		}
+		if key := strings.ToLower(target); seen[key] {
+			continue
+		} else {
+			seen[key] = true
 		}
 		if err := rarFile(r, target); err != nil {
 			// En los RAR antiguos, una contraseña equivocada solo se nota en los datos.
@@ -191,7 +202,7 @@ func rarTarget(dest, name string) (string, error) {
 		}
 		return c
 	}, strings.ReplaceAll(name, `\`, "/"))
-	if strings.HasPrefix(clean, "/") || !filepath.IsLocal(clean) {
+	if strings.HasPrefix(clean, "/") || !filepath.IsLocal(clean) || slices.Contains(strings.Split(clean, "/"), "..") {
 		return "", fmt.Errorf("nombre peligroso dentro del archivo: %q", name)
 	}
 	return filepath.Join(dest, clean), nil

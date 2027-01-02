@@ -72,7 +72,7 @@ object Engine {
             throw EngineException(e.message ?: "No se ha podido leer el RAR")
         }
         val found = org.json.JSONArray(text)
-        return (0 until found.length()).map(found::getJSONObject).map { Archives.Entry(it.getString("Name"), it.getBoolean("Dir"), it.getLong("Size"), it.getLong("Modified")) }
+        return (0 until found.length()).map(found::getJSONObject).map { Archives.Entry(it.getString("Name"), it.getBoolean("Dir"), it.getLong("Size"), it.getLong("Modified"), it.optString("Left").ifEmpty { null }) }
     }
 
     fun rarSize(archive: File, password: String?): Long = Bridge.rarSize(archive.path, password.orEmpty())

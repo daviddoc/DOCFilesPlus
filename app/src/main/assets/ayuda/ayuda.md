@@ -210,6 +210,8 @@ Lo cambiado hace menos de una hora dice «Ahora mismo» o «Hace 7 minutos», y 
 ## Agrupar por fecha en una carpeta
 En ese mismo menú, «Agrupar esta carpeta por fecha» la reparte en Hoy, Ayer, Esta semana, La semana pasada, Este mes, El mes pasado y, más atrás, por meses, con lo último arriba. **Solo afecta a la carpeta en la que estás**, y el orden que elijas en ella va por dentro de cada grupo. La casilla de cada grupo lo selecciona entero.
 
+**«Agruparla por la fecha de la foto»** usa el día en que se hizo cada foto, que la cámara guarda dentro de ella. Sirve con las que te han enviado o has copiado, que llevan la fecha en que llegaron. Con esa fecha van los grupos, el orden y la columna. Lo que no la tenga (documentos, vídeos, capturas) sigue con la del archivo. Solo está en las carpetas del dispositivo: en una nube o un servidor habría que descargar cada foto.
+
 @captura agrupada: Una carpeta agrupada por fecha
 
 ## Tema, color de las carpetas e iconos
@@ -254,6 +256,8 @@ Las marcas de una plantilla son `{nombre}`, `{ext}`, `{carpeta}`, `{n}`, `{n:03}
 - **Mientras estás dentro,** la pestaña y la ruta salen en ámbar, con el icono del comprimido.
 - **Sacar solo una parte:** entra, selecciona y toca «Extraer».
 - **Sacarlo todo:** entra y toca «Extraer todo», o selecciónalo y elige **⋮** → «Extraer aquí» o «Extraer en…». Vale para varios a la vez, aunque sean de tipos distintos.
+- **Extraer aquí y borrar el comprimido:** está en **⋮**. El comprimido, con todas sus partes, va a la papelera cuando lo de dentro ya está en su sitio. Si algo falla, se omite o se queda fuera, no se borra. «Deshacer» devuelve el comprimido y quita lo extraído. En SMB y FTP no aparece, porque no tienen papelera.
+- **Lo que no puede salir:** los enlaces, los nombres repetidos y las rutas que se saldrían de la carpeta se quedan fuera. Sale todo lo demás y se dice qué falta.
 
 Si dentro hay varios elementos **sueltos**, lo dice y eliges:
 

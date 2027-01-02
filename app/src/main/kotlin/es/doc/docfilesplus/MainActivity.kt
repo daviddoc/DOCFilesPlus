@@ -804,11 +804,20 @@ class MainActivity : Screen(bare = true) {
         pair(order("Tamaño: mayor", Sort.SIZE, false), order("Tamaño: menor", Sort.SIZE, true))
         pair(order("Tipo A-Z", Sort.TYPE, true), order("Tipo Z-A", Sort.TYPE, false))
         body.addView(Ui.line(this))
-        val grouped = Prefs.isGrouped(here)
+        val byPhoto = Prefs.isByPhoto(here)
+        val grouped = Prefs.isGrouped(here) && !byPhoto
         pair(
             option("Agrupar esta carpeta por fecha", if (grouped) R.drawable.ic_check else 0, grouped) {
                 // Solo en esta carpeta. Las demás siguen como estaban.
-                Prefs.setGrouped(here, !grouped)
+                if (byPhoto) Prefs.setByPhoto(here, false) else Prefs.setGrouped(here, !grouped)
+                closePanel()
+                render()
+            },
+        )
+        // Fuera del dispositivo habría que descargar cada foto para saberlo.
+        if (!Disks.isAway(here)) pair(
+            option("Agruparla por la fecha de la foto", if (byPhoto) R.drawable.ic_check else 0, byPhoto) {
+                if (byPhoto) Prefs.setGrouped(here, false) else Prefs.setByPhoto(here, true)
                 closePanel()
                 render()
             },
@@ -1308,7 +1317,7 @@ class MainActivity : Screen(bare = true) {
             val marked = Browser.selection?.items?.keys?.toSet().orEmpty()
             val width = own.list.width
             // Repintar sin necesidad cortaría una pulsación larga.
-            val now = listOf(next, marked, marks, Prefs.version, Browser.found != null, width, LocalDate.now(), Browser.path)
+            val now = listOf(next, marked, marks, Prefs.version, Photos.version, Browser.found != null, width, LocalDate.now(), Browser.path)
             if (now == shown) return
             shown = now
             selected = marked
@@ -1328,7 +1337,7 @@ class MainActivity : Screen(bare = true) {
             }
             val (pinned, rest) = items.partition(Browser::isPinned)
             if (Prefs.isGrouped(Browser.path)) {
-                val groups = (if (pinned.isEmpty()) emptyList() else listOf("Fijado" to pinned)) + Days.split(rest, Prefs.foldersFirst)
+                val groups = (if (pinned.isEmpty()) emptyList() else listOf("Fijado" to pinned)) + Days.split(rest, Prefs.foldersFirst, time = Browser::timeOf)
                 for ((title, group) in groups) {
                     made += Line(title, group, false, false)
                     add(group)
@@ -1441,10 +1450,11 @@ class MainActivity : Screen(bare = true) {
 
         private fun tellDate(row: Row) {
             val item = row.item
-            val fresh = Days.fresh(item.time)
+            val time = Browser.timeOf(item)
+            val fresh = Days.fresh(time)
             row.date.write(fresh ?: moment(item, dates))
             row.date.setTextColor(if (fresh != null) Ui.TEXT else Ui.DIM)
-            if (fresh != null) own.list.postDelayed(tick, Days.next(item.time!!))
+            if (fresh != null) own.list.postDelayed(tick, Days.next(time!!))
         }
 
         private fun fillCell(view: View, item: RemoteItem) {
@@ -1609,7 +1619,7 @@ class MainActivity : Screen(bare = true) {
 
     private fun size(bytes: Long) = if (bytes < 0) "" else Formatter.formatShortFileSize(this, bytes)
     private fun moment(item: RemoteItem, format: DateTimeFormatter) =
-        runCatching { format.format(Instant.parse(item.modified)) }.getOrDefault("")
+        Browser.timeOf(item)?.let { format.format(Instant.ofEpochMilli(it)) }.orEmpty()
 
     private fun activate(item: RemoteItem) {
         if (item.isDir) return Browser.go(item.path)
@@ -1748,6 +1758,8 @@ class MainActivity : Screen(bare = true) {
             anchor,
             if (one == null || one.isDir) null else "Abrir con…" to { openFile(one.path, choose = true) },
             if (zips.isEmpty()) null else "Extraer aquí" to { Browser.extract(this, zips) },
+            // Sin papelera no se ofrece: el comprimido no se podría recuperar.
+            if (zips.isEmpty() || zips.any { !Disks.hasTrash(it.path) }) null else "Extraer aquí y borrar el comprimido" to { Browser.extract(this, zips, discard = true) },
             if (zips.isEmpty()) null else "Extraer en…" to {
                 Browser.clearSelection()
                 chooseFolder(zips, unzip = true)

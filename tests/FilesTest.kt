@@ -262,7 +262,7 @@ fun filesTests() {
             check(runCatching { Archives.extract(cut, File(d, "c$name"), null, Watch()) }.exceptionOrNull() is java.io.IOException)
         }
         check(ProcessBuilder("tar", "cPf", "$d/malo.tar", "-C", src.path, "--transform=s,b.txt,../../fuera.txt,", "b.txt").start().waitFor() == 0)
-        check(runCatching { Archives.extract(File(d, "malo.tar"), File(d, "m"), null, Watch()) }.isFailure)
+        check(Archives.extract(File(d, "malo.tar"), File(d, "m"), null, Watch()).single().endsWith(Archives.BAD_NAME) && File(d, "m").list()!!.isEmpty())
         check(!Archives.canExtract("a.gz") && !Archives.canExtract(".tar") && Archives.baseName("a.b.zip") == "a.b")
     }
     test("pausar: se para y sigue") { _ ->
@@ -316,9 +316,67 @@ fun filesTests() {
     test("un comprimido no puede escribir fuera de su carpeta") { d ->
         for (n in listOf("../mal.txt", "a/../../mal.txt", "/etc/mal", "..\\mal")) {
             val z = File(d, "m.zip"); java.util.zip.ZipOutputStream(z.outputStream()).use { it.putNextEntry(java.util.zip.ZipEntry(n)); it.write(1); it.closeEntry() }
-            check(fails { Archives.extract(z, File(d, "in/x"), null, Watch()) } is IOException) { n }
+            check(Archives.extract(z, File(d, "in/x"), null, Watch()).single().endsWith(Archives.BAD_NAME)) { n }
         }
         check(d.walk().none { it.name.contains("mal") }); check(Archives.inside(d, "a:b/c?.txt").path.endsWith("a_b/c_.txt"))
+    }
+    test("comprimidos con enlaces, repetidos y rutas peligrosas: sale el resto y se dice qué falta") { d ->
+        fun left(z: File, out: File) = Archives.extract(z, out, null, Watch()).also { told ->
+            // Lo que se dice antes de extraer es lo mismo que pasa al extraer.
+            check(Archives.leftOf(Archives.list(z, null), z.name) == told) { "$told" }
+            check(ArchiveDisk("z", RemoteItem(z.name, "movil:${z.name}", false, 1, ""), z, null, d, Archives.list(z, null)) { _, _ -> }.left == told)
+        }
+        val py = File(d, "hacer.py").apply { writeText("""
+import zipfile, tarfile, io, sys, warnings
+warnings.simplefilter("ignore")
+d = sys.argv[1]
+with zipfile.ZipFile(d + "/x.zip", "w") as z:
+    z.writestr("bien.txt", "bien"); z.writestr("../fuera.txt", "no"); z.writestr("Dos.txt", "uno"); z.writestr("dos.txt", "otro")
+    l = zipfile.ZipInfo("enlace"); l.create_system = 3; l.external_attr = 0o120777 << 16; z.writestr(l, "/etc/passwd")
+    z.writestr("carpeta/último.txt", "fin")
+with tarfile.open(d + "/x.tar.gz", "w:gz") as t:
+    def add(n, c=b"", k=tarfile.REGTYPE, to=""):
+        i = tarfile.TarInfo(n); i.type = k; i.linkname = to; i.size = len(c); t.addfile(i, io.BytesIO(c))
+    add("a.txt", b"viejo"); add("a.txt", b"nuevo"); add("A.txt", b"otro"); add("duro.txt", k=tarfile.LNKTYPE, to="a.txt")
+    add("blando", k=tarfile.SYMTYPE, to="/etc/passwd"); add("roto", k=tarfile.LNKTYPE, to="no-esta"); add("tubo", k=tarfile.FIFOTYPE); add("fin.txt", b"fin")
+""") }
+        check(ProcessBuilder("python3", py.path, d.path).redirectErrorStream(true).start().let { p -> p.inputStream.readBytes().let { o -> (p.waitFor() == 0).also { if (!it) println(String(o)) } } })
+        val zip = left(File(d, "x.zip"), File(d, "oz"))
+        check(zip == listOf("../fuera.txt: ${Archives.BAD_NAME}", "dos.txt: ${Archives.TWICE}", "enlace: ${Archives.LINK}")) { "$zip" }
+        check(File(d, "oz").walk().filter { it.isFile }.map { it.name }.toSet() == setOf("bien.txt", "Dos.txt", "último.txt") && File(d, "oz/Dos.txt").readText() == "uno")
+        val tar = left(File(d, "x.tar.gz"), File(d, "ot"))
+        check(tar == listOf("A.txt: ${Archives.TWICE}", "blando: ${Archives.LINK}", "roto: ${Archives.LINK}", "tubo: ${Archives.SPECIAL}")) { "$tar" }
+        check(File(d, "ot/a.txt").readText() == "nuevo" && File(d, "ot/duro.txt").readText() == "nuevo" && File(d, "ot/fin.txt").readText() == "fin")
+        check("2 elementos" in Archives.tellLeft("x", tar.take(2)) && "un elemento" in Archives.tellLeft("x", tar.take(1)))
+    }
+    test("cambiar nombres: si la app se cierra a mitad, no se pierde nada de vista") { d ->
+        val root = File(d, "m").apply { mkdirs() }; val notes = File(d, "notas"); Parts.open(notes)
+        val disk = LocalDisk("movil", "", root)
+        fun put(vararg names: String) { root.listFiles()!!.forEach { it.delete() }; names.forEach { File(root, it).writeText(it) } }
+        fun plan(vararg to: Pair<String, String>) = Rename.steps(to.map { (a, b) -> Rename.Line(RemoteItem(a, "movil:$a", false, 1, ""), b, null) }) { Parts.step(it.name) }
+        // Un intercambio cortado detrás de cada paso.
+        for (cut in 0..3) {
+            put("a.txt", "b.txt")
+            plan("a.txt" to "b.txt", "b.txt" to "a.txt").take(cut).forEach { (_, from, to) -> disk.move(Paths.raw(from), false, Paths.raw(to)) }
+            check(disk.list("").size == 2) { "a la vista en $cut" }
+            Parts.open(notes)
+            check(disk.list("").map { File(root, it.name).readText() }.toSet() == setOf("a.txt", "b.txt"))
+            if (cut <= 2) check(File(root, "a.txt").readText() == "a.txt") { "$cut: ${root.list()!!.toList()}" }
+        }
+        put("a.txt", "b.txt"); plan("a.txt" to "b.txt", "b.txt" to "a.txt").forEach { (_, from, to) -> disk.move(Paths.raw(from), false, Paths.raw(to)) }
+        check(File(root, "a.txt").readText() == "b.txt" && File(root, "b.txt").readText() == "a.txt" && notes.list()!!.isEmpty())
+        put("foto.jpg"); disk.move("foto.jpg", false, "FOTO.jpg"); check(root.list()!!.toList() == listOf("FOTO.jpg") && notes.list()!!.isEmpty())
+        check(Parts.step("😀".repeat(80)).let { it.startsWith(Parts.STEP) && !it[Parts.STEP.length + 9].isLowSurrogate() })
+    }
+    test("agrupar por la fecha de la foto") {
+        val u = java.time.ZoneId.of("UTC"); val today = java.time.LocalDate.parse("2026-12-10")
+        fun item(n: String, t: String) = RemoteItem(n, "movil:$n", false, 1, t)
+        val list = listOf(item("vieja.jpg", "2026-12-10T10:00:00Z"), item("doc.pdf", "2026-12-09T10:00:00Z"), item("nueva.jpg", "2026-12-10T09:00:00Z"))
+        val taken = mapOf("vieja.jpg" to java.time.Instant.parse("2024-07-01T10:00:00Z").toEpochMilli())
+        val time = { i: RemoteItem -> taken[i.name] ?: i.time }
+        val sorted = Days.order(list, Sort.DATE, false, true, true, emptyList(), today, u, time = time)
+        check(sorted.map { it.name } == listOf("nueva.jpg", "doc.pdf", "vieja.jpg")) { "${sorted.map { it.name }}" }
+        check(Days.split(sorted, true, today, u, time).map { it.first } == listOf("Hoy", "Ayer", "Julio de 2024"))
     }
     test("de un servidor a otro, con cortes en cada paso") { d ->
         fun full() = Cloud().apply { folders += listOf("T", "T/s"); files["T/a"] = "1".toByteArray(); files["T/s/b"] = "22".toByteArray() }

@@ -25,17 +25,22 @@ class ArchiveDisk(
     private val real = HashMap<String, Archives.Entry>()
     private var whole: File? = null
 
+    /** Lo que trae y no se puede sacar. */
+    val left: List<String>
+
     init {
         folders[""] = LinkedHashMap()
+        val sieve = Archives.Sieve(Archives.isTar(archive.name))
         for (entry in entries) {
-            // Los nombres peligrosos no se enseñan: tampoco se podrían sacar.
-            val path = runCatching { Archives.safeName(entry.name) }.getOrNull() ?: continue
+            // Lo que no se podría sacar no se enseña.
+            val path = sieve.path(entry.name, entry.isDir, entry.left) ?: continue
             if (entry.isDir) folder(path) else {
                 folder(if ('/' in path) path.substringBeforeLast('/') else "")
                 put(path, false, entry)
                 real[path] = entry
             }
         }
+        left = sieve.left
     }
 
     /** Muchos comprimidos no traen las carpetas, solo los archivos que hay en ellas. */

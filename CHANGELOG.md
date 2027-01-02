@@ -4,6 +4,16 @@ Cada versión tiene su [release en GitHub](https://github.com/daviddoc/DOCFilesP
 
 ## [Sin publicar]
 
+### Nuevas funcionalidades
+
+- **Extraer aquí y borrar el comprimido**, en ⋮. Va a la papelera, y solo si ha salido todo. «Deshacer» lo devuelve.
+- **Agrupar una carpeta por la fecha de la foto**, en el menú de ordenar. En las carpetas del dispositivo.
+
+### Correcciones de errores
+
+- Si Android cerraba la app mientras intercambiabas nombres o cambiabas las mayúsculas, un archivo podía quedar oculto con un nombre provisional. Ahora recupera su nombre al volver a abrir la app o, si ya lo tiene otro, queda a la vista.
+- Un comprimido con un nombre repetido o una ruta peligrosa no se podía extraer, y los enlaces se dejaban fuera sin decirlo. Ahora sale todo lo demás y se dice qué falta.
+
 ## [1.11.2] - 2026-12-30
 
 ### Correcciones de errores

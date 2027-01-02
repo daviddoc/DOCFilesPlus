@@ -11,7 +11,9 @@ import java.util.Locale
 
 /** Día en que cambió, o null si no se sabe. */
 fun RemoteItem.day(zone: ZoneId = ZoneId.systemDefault()): LocalDate? =
-    time?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+    time?.let { day(it, zone) }
+
+private fun day(time: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
 
 /**
  * Lo escrito en el filtro, con las mismas reglas que DOCFiles de escritorio: palabras del nombre y, entre
@@ -217,10 +219,11 @@ object Days {
     /** Reparte una lista, ya ordenada, en sus grupos. Con las carpetas delante, van juntas en el suyo. */
     fun split(
         items: List<RemoteItem>, foldersFirst: Boolean, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault(),
+        time: (RemoteItem) -> Long? = RemoteItem::time,
     ): List<Pair<String, List<RemoteItem>>> {
         val groups = LinkedHashMap<String, ArrayList<RemoteItem>>()
         for (item in items) {
-            val title = if (foldersFirst && item.isDir) "Carpetas" else group(item.day(zone), today).second
+            val title = if (foldersFirst && item.isDir) "Carpetas" else group(time(item)?.let { day(it, zone) }, today).second
             groups.getOrPut(title) { ArrayList() } += item
         }
         return groups.map { it.key to it.value }
@@ -231,16 +234,18 @@ object Days {
         items: List<RemoteItem>, sort: Sort, up: Boolean, grouped: Boolean, foldersFirst: Boolean, pins: List<String> = emptyList(),
         today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault(),
         foldersByName: Boolean = false,
+        /** La fecha de cada uno. En las fotos puede ser la de cuando se hicieron. */
+        time: (RemoteItem) -> Long? = RemoteItem::time,
     ): List<RemoteItem> {
         val names = Comparator<RemoteItem> { a, b -> Paths.natural.compare(a.name, b.name) }
         val by: Comparator<RemoteItem> = when (sort) {
             Sort.NAME -> names
             Sort.SIZE -> compareBy { if (it.isDir) 0 else it.size }
-            Sort.DATE -> compareBy { it.time ?: Long.MIN_VALUE }
+            Sort.DATE -> compareBy { time(it) ?: Long.MIN_VALUE }
             Sort.TYPE -> compareBy { if (it.isDir) "" else Paths.extension(it.name) }
         }
         val chosen = (if (up) by else by.reversed()).then(names)
-        val ranks = if (grouped) items.associate { it.path to group(it.day(zone), today).first } else emptyMap()
+        val ranks = if (grouped) items.associate { it.path to group(time(it)?.let { t -> day(t, zone) }, today).first } else emptyMap()
         val places = pins.withIndex().associate { it.value to it.index }
         return items.sortedWith { a, b ->
             val p = places[a.name] ?: Int.MAX_VALUE

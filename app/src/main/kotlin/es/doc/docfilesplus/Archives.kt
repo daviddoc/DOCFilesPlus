@@ -154,7 +154,45 @@ object Archives {
         return "$name.$ending"
     }
 
-    class Entry(val name: String, val isDir: Boolean, val size: Long, val modified: Long)
+    /** [left]: por qué no se puede sacar, o nada si se puede. */
+    class Entry(val name: String, val isDir: Boolean, val size: Long, val modified: Long, val left: String? = null)
+
+    const val LINK = "es un enlace"
+    const val BAD_NAME = "su ruta no es segura"
+    const val TWICE = "está repetido"
+    const val SPECIAL = "no es un archivo normal"
+
+    /**
+     * Decide qué sale de un comprimido y apunta lo que se queda fuera. Android no distingue mayúsculas: dos nombres
+     * que solo cambian en eso están repetidos. En un TAR ampliado, del mismo archivo vale el último.
+     */
+    class Sieve(private val last: Boolean = false) {
+        val left = ArrayList<String>()
+        private val seen = HashMap<String, String>()
+
+        fun drop(name: String, why: String) {
+            left += "${name.ifEmpty { "sin nombre" }}: $why"
+        }
+
+        /** La ruta con la que sale, o null si se queda fuera. */
+        fun path(name: String, isDir: Boolean, why: String? = null): String? {
+            if (why != null) return null.also { drop(name, why) }
+            val path = runCatching { safeName(name) }.getOrElse { return null.also { drop(name, BAD_NAME) } }
+            if (isDir) return path
+            val before = seen.putIfAbsent(path.lowercase(), path) ?: return path
+            if (last && before == path) return path
+            drop(name, TWICE)
+            return null
+        }
+    }
+
+    /** Lo que se quedaría fuera al extraer. */
+    fun leftOf(entries: List<Entry>, name: String): List<String> =
+        Sieve(isTar(name)).also { sieve -> entries.forEach { sieve.path(it.name, it.isDir, it.left) } }.left
+
+    /** Lo que se ha quedado fuera, para decirlo. */
+    fun tellLeft(name: String, left: List<String>) = "«$name»: " + (if (left.size == 1) "un elemento se ha quedado fuera" else "${left.size} elementos se han quedado fuera") +
+        "\n" + left.take(8).joinToString("\n") + if (left.size > 8) "\ny ${left.size - 8} más" else ""
 
     fun isRar(file: File) = Paths.extension(file.name) == "rar"
     fun is7z(file: File) = !isRar(file) && !isTar(file.name) && (Paths.extension(file.name) == "7z" || startsAs7z(file))
@@ -179,7 +217,11 @@ object Archives {
             val found = ArrayList<Entry>()
             tar(archive, watch) { _, entry ->
                 watch.check()
-                found += Entry(entry.name, entry.isDirectory, entry.size, entry.lastModifiedTime?.toMillis() ?: 0)
+                if (isSelf(entry)) return@tar
+                // Un enlace duro es otro nombre de un archivo que ya ha salido.
+                val twin = if (entry.isLink) found.lastOrNull { it.name == entry.linkName && it.left == null } else null
+                val why = if (twin != null) null else why(entry)
+                found += Entry(entry.name, entry.isDirectory, twin?.size ?: entry.size, entry.lastModifiedTime?.toMillis() ?: 0, why)
             }
             return found
         }
@@ -188,7 +230,7 @@ object Archives {
                 val entries = seven.entries.filter { !it.isAntiItem && !it.name.isNullOrEmpty() }
                 // Leer un poco del primero es la forma de saber si la contraseña vale.
                 generateSequence { seven.nextEntry }.firstOrNull { !it.isDirectory && it.hasStream() }?.let { seven.read(ByteArray(16)) }
-                entries.map { Entry(it.name, it.isDirectory, it.size, if (it.hasLastModifiedDate) it.lastModifiedTime.toMillis() else 0) }
+                entries.map { Entry(it.name, it.isDirectory, it.size, if (it.hasLastModifiedDate) it.lastModifiedTime.toMillis() else 0, if (isLink(it)) LINK else null) }
             }
         } catch (e: PasswordRequiredException) {
             throw BadPassword()
@@ -202,7 +244,7 @@ object Archives {
                 if (password == null) throw BadPassword()
                 zip.getInputStream(locked).use { it.read() }
             }
-            headers.filter { !isLink(it.externalFileAttributes) }.map { Entry(it.fileName, it.isDirectory, it.uncompressedSize, it.lastModifiedTimeEpoch) }
+            headers.map { Entry(it.fileName, it.isDirectory, it.uncompressedSize, it.lastModifiedTimeEpoch, if (isLink(it.externalFileAttributes)) LINK else null) }
         }
     }
 
@@ -225,7 +267,17 @@ object Archives {
         }
     }
 
-    /** Recorre un TAR, comprimido o no. Los enlaces se saltan: podrían llevar fuera de la carpeta. */
+    /** «./» es la propia carpeta. */
+    private fun isSelf(entry: TarArchiveEntry) = entry.isDirectory && entry.name.trim('/', '.').isEmpty()
+
+    /** Los enlaces no se crean: podrían llevar fuera de la carpeta. */
+    private fun why(entry: TarArchiveEntry) = when {
+        entry.isLink || entry.isSymbolicLink -> LINK
+        entry.isBlockDevice || entry.isCharacterDevice || entry.isFIFO -> SPECIAL
+        else -> null
+    }
+
+    /** Recorre un TAR, comprimido o no. */
     private fun tar(archive: File, watch: Watch = Watch(), block: (InputStream, TarArchiveEntry) -> Unit) {
         var temp: File? = null
         try {
@@ -251,7 +303,7 @@ object Archives {
                     while (true) {
                         val entry = tar.nextEntry ?: break
                         any = true
-                        if (entry.isDirectory || entry.isFile && !entry.isLink && !entry.isSymbolicLink) block(tar, entry)
+                        block(tar, entry)
                     }
                     if (!any) throw IOException("El archivo está vacío o dañado")
                     // La suma de comprobación va al final: hay que llegar.
@@ -270,20 +322,27 @@ object Archives {
         }
     }
 
-    private fun untar(archive: File, into: File, watch: Watch) = tar(archive, watch) { input, entry ->
-        watch.check()
-        // «./» es la propia carpeta.
-        if (entry.name.trim('/', '.').isEmpty() && entry.isDirectory) return@tar
-        val target = inside(into, entry.name)
-        if (entry.isDirectory) {
-            target.mkdirs()
-        } else {
+    private fun untar(archive: File, into: File, watch: Watch): List<String> {
+        val sieve = Sieve(last = true)
+        val out = HashMap<String, File>()
+        tar(archive, watch) { input, entry ->
+            watch.check()
+            if (isSelf(entry)) return@tar
+            val twin = if (entry.isLink) out[entry.linkName]?.takeIf { it.isFile } else null
+            val target = File(into, sieve.path(entry.name, entry.isDirectory, if (twin != null) null else why(entry)) ?: return@tar)
+            if (entry.isDirectory) {
+                target.mkdirs()
+                return@tar
+            }
+            if (twin == target) return@tar
             // En un TAR puede venir dos veces el mismo archivo: vale la última.
             if (target.isFile) target.delete()
-            write(input, target, watch)
-            if (target.length() != entry.size) throw IOException("«${entry.name}» no ha salido entero")
+            if (twin != null) twin.inputStream().use { write(it, target, watch) } else write(input, target, watch)
+            if (target.length() != (twin?.length() ?: entry.size)) throw IOException("«${entry.name}» no ha salido entero")
             entry.lastModifiedTime?.let { target.setLastModified(it.toMillis()) }
+            out[entry.name] = target
         }
+        return sieve.left
     }
 
     /** Lo que ocupa un TAR sin comprimir. El gzip lo apunta al final, salvo si pasa de 4 GB. */
@@ -631,9 +690,9 @@ object Archives {
     }
 
     /** Extrae en [into], que debe estar vacía. Lanza [BadPassword] si falta la contraseña o es otra. */
-    fun extract(archive: File, into: File, password: String?, watch: Watch) {
+    fun extract(archive: File, into: File, password: String?, watch: Watch): List<String> {
         into.mkdirs()
-        if (isTar(archive.name)) untar(archive, into, watch)
+        return if (isTar(archive.name)) untar(archive, into, watch)
         else if (is7z(archive)) unseven(archive, into, password, watch)
         else unzip(archive, into, password, watch)
     }
@@ -650,21 +709,23 @@ object Archives {
 
     private fun startsAs7z(file: File) = file.inputStream().use { it.read() == '7'.code && it.read() == 'z'.code }
 
-    private fun unzip(archive: File, into: File, password: String?, watch: Watch) {
+    private fun unzip(archive: File, into: File, password: String?, watch: Watch): List<String> {
+        val sieve = Sieve()
         val zip = if (password == null) net.lingala.zip4j.ZipFile(archive) else net.lingala.zip4j.ZipFile(archive, password.toCharArray())
         zip.use {
             try {
                 for (header in it.fileHeaders) {
                     watch.check()
-                    val target = inside(into, header.fileName)
+                    if (header.isEncrypted && !header.isDirectory && password == null) throw BadPassword()
+                    // Un enlace podría llevar fuera de la carpeta: no se crea.
+                    val why = if (isLink(header.externalFileAttributes)) LINK else null
+                    val target = File(into, sieve.path(header.fileName, header.isDirectory, why) ?: continue)
                     if (header.isDirectory) {
                         target.mkdirs()
                         continue
                     }
-                    if (header.isEncrypted && password == null) throw BadPassword()
-                    // Un enlace podría llevar fuera de la carpeta: no se crea.
-                    if (isLink(header.externalFileAttributes)) continue
                     it.getInputStream(header).use { input -> write(input, target, watch) }
+                    if (target.length() != header.uncompressedSize) throw IOException("«${header.fileName}» no ha salido entero")
                     target.setLastModified(header.lastModifiedTimeEpoch)
                 }
             } catch (e: ZipException) {
@@ -672,23 +733,25 @@ object Archives {
                 throw IOException("El archivo está dañado o no se admite", e)
             }
         }
+        return sieve.left
     }
 
     private fun isLink(attributes: ByteArray?) =
         attributes != null && attributes.size == 4 && (attributes[3].toInt() and 0xF0) == 0xA0
 
-    private fun unseven(archive: File, into: File, password: String?, watch: Watch) {
+    private fun unseven(archive: File, into: File, password: String?, watch: Watch): List<String> {
+        val sieve = Sieve()
         try {
             openSeven(archive, password).use { seven ->
                 while (true) {
                     watch.check()
                     val entry = seven.nextEntry ?: break
-                    val target = inside(into, entry.name ?: continue)
+                    if (entry.isAntiItem) continue
+                    val target = File(into, sieve.path(entry.name.orEmpty(), entry.isDirectory, if (isLink(entry)) LINK else null) ?: continue)
                     if (entry.isDirectory) {
                         target.mkdirs()
                         continue
                     }
-                    if (entry.isAntiItem || entry.hasWindowsAttributes && isUnixLink(entry.windowsAttributes)) continue
                     write(object : InputStream() {
                         override fun read() = seven.read()
                         override fun read(b: ByteArray, off: Int, len: Int) = seven.read(b, off, len)
@@ -705,8 +768,11 @@ object Archives {
             if (e is SpaceException) throw e
             throw damaged(archive, e)
         }
+        return sieve.left
     }
 
+    private fun isLink(entry: org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry) =
+        entry.hasWindowsAttributes && isUnixLink(entry.windowsAttributes)
     private fun isUnixLink(attributes: Int) = attributes and 0x8000 != 0 && attributes ushr 28 == 0xA
 
     class SpaceException : IOException("No queda espacio en el dispositivo")

@@ -1350,6 +1350,81 @@ def _():
     sh("rm -f /sdcard/Download/*.apk*")
 
 
+@step("extraer-y-borrar")
+def _():
+    """El comprimido solo se va si ha salido todo."""
+    import zipfile
+    sh(f"rm -rf {BASE}/gastar; mkdir -p {BASE}/gastar")
+    with zipfile.ZipFile("/tmp/entero.zip", "w") as z:
+        z.writestr("curso/a.txt", "aaa"); z.writestr("curso/b.txt", "bbb")
+    with zipfile.ZipFile("/tmp/sueltos.zip", "w") as z:
+        z.writestr("s1.txt", "s1"); z.writestr("s2.txt", "s2")
+    with zipfile.ZipFile("/tmp/raro.zip", "w") as z:
+        z.writestr("raro/bien.txt", "bien"); z.writestr("../fuera.txt", "no")
+        link = zipfile.ZipInfo("raro/enlace"); link.create_system = 3; link.external_attr = 0o120777 << 16; z.writestr(link, "/etc/hosts")
+    for n in ["entero.zip", "sueltos.zip", "raro.zip"]:
+        adb("push", f"/tmp/{n}", f"{BASE}/gastar/{n}")
+
+    def discard(name):
+        pruebas()
+        tap("gastar")
+        tap(f"Seleccionar {name}")
+        tap("Más opciones", last=True)
+        if name == "entero.zip":
+            shot("menu-extraer-y-borrar")
+        tap("Extraer aquí y borrar el comprimido")
+
+    discard("entero.zip")
+    ok("dice que el comprimido va a la papelera", find("El comprimido va a la papelera", part=True, wait=15), str([x["text"] for x in nodes() if x["text"]]))
+    shot("extraido-y-borrado")
+    tap("Deshacer")
+    ok("deshacer quita lo extraído", until(lambda: not exists("gastar/curso"), 20))
+    ok("y el comprimido sigue", exists("gastar/entero.zip") and find("entero.zip"))
+    discard("entero.zip")
+    ok("al pasar el aviso se borra", until(lambda: not exists("gastar/entero.zip"), 30))
+    ok("y lo extraído está entero", read("gastar/curso/a.txt") == "aaa" and read("gastar/curso/b.txt") == "bbb")
+    discard("sueltos.zip")
+    tap("Sueltos aquí", wait=15)
+    ok("con elementos sueltos también", until(lambda: exists("gastar/s2.txt") and not exists("gastar/sueltos.zip"), 30))
+    discard("raro.zip")
+    ok("si algo se queda fuera lo dice", find("2 elementos se han quedado fuera", part=True, wait=15), str([x["text"] for x in nodes() if x["text"]]))
+    shot("extraer-con-restos")
+    ok("y el comprimido no se borra", find("El comprimido no se ha borrado", part=True))
+    sh("input keyevent 4")
+    time.sleep(8)
+    ok("sigue ahí, con lo demás extraído", exists("gastar/raro.zip") and read("gastar/raro/bien.txt") == "bien" and not exists("gastar/raro/enlace"))
+    sh(f"rm -rf {BASE}/gastar")
+
+
+@step("agrupar-por-foto")
+def _():
+    sh(f"rm -rf {BASE}/fotos; mkdir -p {BASE}/fotos")
+    for name, when in [("playa.jpg", "2024:07:01 10:00:00"), ("nieve.jpg", "2025:01:15 12:00:00"), ("captura.jpg", None)]:
+        image = Image.new("RGB", (400, 300), "#2980b9")
+        exif = image.getexif()
+        if when:
+            exif[306] = when
+            exif.get_ifd(0x8769)[0x9003] = when
+        image.save(f"/tmp/{name}", exif=exif)
+        adb("push", f"/tmp/{name}", f"{BASE}/fotos/{name}")
+    pruebas()
+    tap("fotos")
+    tap("Ordenar")
+    shot("panel-orden-foto")
+    tap("Agruparla por la fecha de la foto")
+    ok("cada foto, en el mes en que se hizo", find("Julio de 2024", wait=15) and find("Enero de 2025"), str([x["text"] for x in nodes() if x["text"]]))
+    ok("la que no lo dice, por la del archivo", find("Hoy"))
+    shot("agrupado-por-foto")
+    sh("am force-stop es.doc.docfilesplus")
+    pruebas()
+    tap("fotos")
+    ok("se recuerda", find("Julio de 2024", wait=15))
+    tap("Ordenar")
+    tap("Agruparla por la fecha de la foto")
+    ok("y se quita igual", find("playa.jpg") and find("Julio de 2024", wait=2) is None)
+    sh(f"rm -rf {BASE}/fotos")
+
+
 @step("extraer-varios")
 def _():
     """Dos iconos: el de extraer y el de pegar, cada uno con lo suyo."""

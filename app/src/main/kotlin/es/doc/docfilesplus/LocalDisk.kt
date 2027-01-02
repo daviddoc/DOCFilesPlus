@@ -140,8 +140,35 @@ class Nearest private constructor(val path: String, val items: List<RemoteItem>,
 object Parts {
     @Volatile private var folder: File? = null
 
+    /** El principio del nombre de paso de un archivo de la persona mientras cambia de nombre. Sin punto delante: siempre se ve. */
+    const val STEP = "docfiles-nombre-"
+    private const val NAMES = ".nombre"
+
+    /** El nombre de paso de [name]. Lleva el suyo dentro, para reconocerlo si se quedara a medias. */
+    fun step(name: String) = STEP + UUID.randomUUID().toString().take(8) + "-" + name.takeLast(60).let { if (it.first().isLowSurrogate()) it.drop(1) else it }
+
+    /** [step] es, mientras dure el cambio, el archivo [from]. */
+    fun renaming(step: File, from: File) {
+        folder?.let { runCatching { File(it, step.name.take(STEP.length + 8) + NAMES).writeText("${step.path}\u0000${from.path}") } }
+    }
+
+    fun renamed(step: File) {
+        folder?.let { File(it, step.name.take(STEP.length + 8) + NAMES).delete() }
+    }
+
+    /** Devuelve su nombre a lo que se quedó a mitad de un cambio. Si ya lo tiene otro, se queda a la vista con el de paso. */
+    private fun giveNames(notes: List<File>) {
+        for (note in notes) runCatching {
+            val (step, from) = note.readText().split('\u0000').map(::File)
+            if (step.exists() && !from.exists() && step.name.startsWith(STEP)) step.renameTo(from)
+            // Si no está ninguno, puede ser una tarjeta que ahora no está puesta.
+            if (from.exists()) note.delete()
+        }
+    }
+
     fun open(notes: File) {
-        val old = notes.listFiles().orEmpty()
+        val (names, old) = notes.listFiles().orEmpty().partition { it.name.endsWith(NAMES) }
+        giveNames(names)
         folder = notes.apply { mkdirs() }
         if (old.isEmpty()) return
         kotlin.concurrent.thread(name = "restos") {
@@ -202,11 +229,28 @@ class LocalDisk(override val id: String, override val label: String, val root: F
         if (target.exists() && !path.equals(to, true)) throw IOException("Ya existe «${target.name}»")
         if (path.equals(to, true) && path != to) {
             // Android no distingue mayúsculas: se pasa por otro nombre.
-            val step = File(from.parentFile, "$PART${UUID.randomUUID()}")
-            rename(from, step)
-            rename(step, target)
+            val step = File(from.parentFile, Parts.step(from.name))
+            Parts.renaming(step, from)
+            try {
+                rename(from, step)
+                try {
+                    rename(step, target)
+                } catch (e: IOException) {
+                    step.renameTo(from)
+                    throw e
+                }
+            } finally {
+                if (!step.exists()) Parts.renamed(step)
+            }
         } else {
-            rename(from, target)
+            val stepping = target.name.startsWith(Parts.STEP)
+            if (stepping) Parts.renaming(target, from)
+            try {
+                rename(from, target)
+            } finally {
+                if (stepping && !target.exists()) Parts.renamed(target)
+            }
+            if (from.name.startsWith(Parts.STEP)) Parts.renamed(from)
         }
     }
 

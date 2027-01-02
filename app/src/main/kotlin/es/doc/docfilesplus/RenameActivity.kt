@@ -1,7 +1,6 @@
 package es.doc.docfilesplus
 
 import android.app.AlertDialog
-import android.media.ExifInterface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -371,7 +370,7 @@ class RenameActivity : Screen() {
             val found = list.filter { !it.isDir }.mapNotNull { item ->
                 runCatching {
                     val file = Disks.of(item.path).file(Paths.raw(item.path)) ?: return@mapNotNull null
-                    ExifInterface(file.path).let { FileFacts.date(it.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) ?: it.getAttribute(ExifInterface.TAG_DATETIME)) }?.let { item.path to it }
+                    Photos.taken(file)?.let { item.path to it }
                 }.getOrNull()
             }.toMap()
             main.post {

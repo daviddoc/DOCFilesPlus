@@ -53,6 +53,15 @@ object Prefs {
     private var grouped = mapOf<String, Pair<Sort, Boolean>>()
     fun isGrouped(folder: String) = folder in grouped
 
+    /** De las agrupadas, las que van por el día en que se hizo cada foto. */
+    private var byPhoto = setOf<String>()
+    fun isByPhoto(folder: String) = folder in byPhoto && folder in grouped
+
+    fun setByPhoto(folder: String, on: Boolean) {
+        byPhoto = if (on) byPhoto + folder else byPhoto - folder
+        setGrouped(folder, true)
+    }
+
     /** El orden general, salvo en las carpetas agrupadas, que tienen el suyo. */
     fun sortOf(folder: String) = grouped[folder]?.first ?: sort
     fun isAscending(folder: String) = grouped[folder]?.second ?: ascending
@@ -60,6 +69,7 @@ object Prefs {
     /** Al agrupar, lo último arriba también dentro de cada grupo. */
     fun setGrouped(folder: String, on: Boolean, by: Sort = Sort.DATE, up: Boolean = false) {
         grouped = if (on) ((grouped - folder).toList() + (folder to (by to up))).takeLast(VIEWS).toMap() else grouped - folder
+        byPhoto = byPhoto intersect grouped.keys
         save()
     }
 
@@ -184,6 +194,7 @@ object Prefs {
         pins = names.filterValues { it.isNotEmpty() }
         views = views.mapKeys { f(it.key) }
         grouped = grouped.mapKeys { f(it.key) }
+        byPhoto = byPhoto.map(::f).toSet()
         save()
     }
 
@@ -195,6 +206,7 @@ object Prefs {
         pins = pins.filterKeys { !Paths.inside(it, path) }
         views = views.filterKeys { !Paths.inside(it, path) }
         grouped = grouped.filterKeys { !Paths.inside(it, path) }
+        byPhoto = byPhoto intersect grouped.keys
         setPinned(Paths.parent(path), listOf(Paths.name(path)), false)
     }
 
@@ -212,6 +224,7 @@ object Prefs {
         .put("editores", JSONObject(editors))
         .put("orden", sort.name).put("ascendente", ascending)
         .put("agrupadas", JSONObject().also { o -> grouped.forEach { (k, v) -> if (!Disks.isArchive(k)) o.put(k, if (v.first == Sort.DATE) v.second else "${v.first.name} ${v.second}") } })
+        .put("porFoto", JSONArray(byPhoto.filterNot(Disks::isArchive)))
         .put("vista", view.name).put("vistas", JSONObject().also { o -> views.forEach { (k, v) -> if (!Disks.isArchive(k)) o.put(k, v.name) } })
         .put("carpetasPrimero", foldersFirst).put("carpetasAZ", foldersByName).put("ocultos", showHidden).put("conexiones", showConnections)
         .put("historialEnTira", stripHistory).put("letra", textSize).put("lugarPestanas", tabsPlace.name)
@@ -255,6 +268,8 @@ object Prefs {
             val kept = days.get(key).toString().split(" ")
             path(key) to ((Sort.entries.firstOrNull { it.name == kept[0] } ?: Sort.DATE) to kept.last().toBoolean())
         }
+        val photos = o.optJSONArray("porFoto") ?: JSONArray()
+        val newByPhoto = (0 until photos.length()).map(photos::getString).filter(::known).map(::path).toSet() intersect newGrouped.keys
         val newStart = path(o.optString("inicio", "onedrive:")).takeIf(::known) ?: "onedrive:"
         val newPlace = TabsPlace.valueOf(o.optString("lugarPestanas", TabsPlace.BOTTOM.name))
 
@@ -287,6 +302,7 @@ object Prefs {
         views = newViews
         view = view(o.optString("vista"))
         grouped = newGrouped
+        byPhoto = newByPhoto
         ascending = o.optBoolean("ascendente", true)
         foldersFirst = o.optBoolean("carpetasPrimero", true)
         foldersByName = o.optBoolean("carpetasAZ", false)
